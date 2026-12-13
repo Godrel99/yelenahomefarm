@@ -117,12 +117,12 @@ function kartuTetas(p) {
   const j = jenis(p.id_jenis);
   const hari = Math.round((Date.parse(hariIni()) - Date.parse(p.tanggal_masuk)) / 864e5);
   const info = hari >= j.lama_tetas ? 'waktunya menetas' : hari >= j.stop_balik ? 'stop balik telur' : p.metode === 'Induk' ? 'dierami' : 'balik telur';
-  return card(`${j.nama}, ${p.jumlah} butir`, `${p.metode} · hari ${hari}/${j.lama_tetas} · ${info} · tetas ${p.perkiraan_tetas}`, `<button type="button" data-f="hasil" data-id="${esc(p.id)}">Hasil</button>`);
+  return card(`${j.nama}, ${p.jumlah} butir`, `${asalOrtu(lotDari(p.id_lot))} · ${p.id_pengeram ? 'pengeram ' + nama(p.id_pengeram) + ' · ' : ''}${p.metode} · hari ${hari}/${j.lama_tetas} · ${info} · tetas ${p.perkiraan_tetas}`, `<button type="button" data-f="hasil" data-id="${esc(p.id)}">Hasil</button>`);
 }
 
 function halaman() {
   const ekor = data.Ekor.filter(ada);
-  const tetas = aktif().map(kartuTetas).join('') || card('Belum ada telur ditetaskan', 'Catat lewat menu Tetas');
+  const tetas = aktif().map(kartuTetas).join('') || card('Belum ada telur ditetaskan', 'Catat lewat menu Telur');
   if (menu === 'Beranda') {
     const populasi = data.Batch.reduce((n, b) => n + b.sisa, ekor.length);
     const telur = data.ProduksiTelur.filter(t => t.tanggal === hariIni()).reduce((n, t) => n + Number(t.jumlah), 0);
@@ -130,16 +130,34 @@ function halaman() {
   }
   if (menu === 'Ternak') {
     return `<div class="aksi">${tombol('batch', '+ Batch')}${tombol('ekor', '+ Ekor')}${tombol('kejadian', '+ Kejadian')}</div><h2>Batch</h2>` +
-      (data.Batch.map(b => card(b.kode, `${jenis(b.id_jenis).nama} · ${b.tanggal} ${b.kandang}`, `${b.sisa} ekor`)).join('') || card('Belum ada batch', 'Ketuk + Batch')) +
+      (data.Batch.map(b => card(b.kode, `${jenis(b.id_jenis).nama} · ${b.tanggal} ${b.kandang} ${asalOrtu(lotDari(b.id_lot))}`, `${b.sisa} ekor`)).join('') || card('Belum ada batch', 'Ketuk + Batch')) +
       '<h2>Kesehatan</h2>' + (data.Ekor.filter(kasus).map(x => card(x.kode, kasus(x), `<button type="button" data-f="riwayat" data-id="${esc(x.id)}">Riwayat</button>`)).join('') || card('Tidak ada kasus sakit', 'Catat lewat + Kejadian')) +
-      '<h2>Per ekor</h2>' + (data.Ekor.map(x => card(x.kode, `${jenis(x.id_jenis).nama} · ${x.kelamin}`, NAMA[x.status] || esc(x.status))).join('') || card('Belum ada data per ekor', 'Ketuk + Ekor'));
+      '<h2>Per ekor</h2>' + (data.Ekor.map(x => card(x.nama ? `${x.kode} ${x.nama}` : x.kode, `${jenis(x.id_jenis).nama} · ${x.kelamin}`, NAMA[x.status] || esc(x.status))).join('') || card('Belum ada data per ekor', 'Ketuk + Ekor'));
   }
-  if (menu === 'Tetas') {
-    return `<div class="aksi">${tombol('telur', '+ Produksi telur')}${tombol('tetas', '+ Tetaskan')}</div><h2>Sedang ditetaskan</h2>${tetas}<h2>Produksi terakhir</h2>` +
-      data.ProduksiTelur.slice(-10).reverse().map(t => card(t.tanggal, `Untuk ${t.tujuan}, rusak ${t.rusak}`, `${esc(t.jumlah)} butir`)).join('');
+  if (menu === 'Telur') {
+    const lots = stok().map(l => {
+      const umur = selisih(l.tanggal, hariIni());
+      return card(`${l.kode || l.tanggal} · ${jenis(l.id_jenis).nama}`, `${asalOrtu(l)} · untuk ${l.tujuan} · disimpan ${umur} hari${l.tujuan === 'tetas' && umur > 7 ? ', segera tetaskan' : ''}`, `${l.sisa} butir`);
+    }).join('') || card('Belum ada telur tersimpan', 'Ketuk + Ambil telur');
+    const induk = data.Ekor.map(x => {
+      const l = data.ProduksiTelur.filter(t => t.id_induk === x.id);
+      const eram = data.Penetasan.filter(p => p.id_pengeram === x.id).map(p => p.tanggal_masuk).sort().pop();
+      if (!l.length && !eram) return '';
+      const info = [l.length ? `mulai bertelur ${l.map(t => t.tanggal).sort()[0]}, total ${l.reduce((n, t) => n + Number(t.jumlah), 0)} butir` : '', eram ? `terakhir mengeram ${eram}` : ''].filter(Boolean).join(' · ');
+      return card(label(x), info);
+    }).join('');
+    return `<div class="aksi">${tombol('telur', '+ Ambil telur')}${tombol('tetas', '+ Tetaskan')}${tombol('pakai', 'Keluarkan')}</div><h2>Telur tersimpan</h2>${lots}<h2>Sedang ditetaskan</h2>${tetas}` + (induk ? `<h2>Catatan induk</h2>${induk}` : '');
   }
   return card(menu, 'Dibuat di tahap berikutnya');
 }
+
+const label = x => x ? `${x.nama || x.kode} (${jenis(x.id_jenis).nama})` : 'tidak diketahui';
+const nama = id => label(data.Ekor.find(x => x.id === id));
+const lotDari = id => data.ProduksiTelur.find(l => l.id === id);
+const asalOrtu = l => l ? `${l.kode} · Jago: ${nama(l.id_jago)} · Induk: ${nama(l.id_induk)}` : '';
+const stok = () => data.ProduksiTelur.filter(l => l.sisa > 0);
+const infoLot = l => `${l.kode || l.tanggal}: ${jenis(l.id_jenis).nama}, sisa ${l.sisa} (${nama(l.id_induk)})`;
+const ortu = kelamin => [['', 'Tidak diketahui'], ...data.Ekor.filter(x => ada(x) && x.kelamin === kelamin).map(x => [x.id, label(x)]), ['__lain', 'Daftarkan baru…']];
 
 // Isian: [nama, label, tipe atau pilihan, keterangan]
 const LAIN = ['__lain', 'Lainnya…'];
@@ -149,17 +167,18 @@ function isian(k, id) {
   const j = [...data.JenisUnggas.filter(x => String(x.aktif).toUpperCase() === 'TRUE').map(x => [x.id, x.nama]), LAIN];
   const kandang = [...new Set(['Brooding', 'Box', 'Umbaran', ...data.Batch.map(b => String(b.kandang).replace(/ [A-Z0-9]{1,3}$/, '')).filter(Boolean)]), LAIN];
   const b = data.Batch.filter(x => x.sisa > 0).map(x => [x.id, `${x.kode} (${x.sisa})`]);
-  const target = [...b.map(([v, n]) => ['b:' + v, n]), ...data.Ekor.filter(ada).map(x => ['e:' + x.id, x.kode])];
+  const target = [...b.map(([v, n]) => ['b:' + v, n]), ...data.Ekor.filter(ada).map(x => ['e:' + x.id, label(x)])];
   const tgl = ['tanggal', 'Tanggal', 'date'];
   const catatan = ['catatan', 'Catatan', 'area', 'Gejala, obat, dosis, atau hal lain'];
   const jk = ['id_jenis', 'Jenis', j];
   return {
     batch: ['Batch baru', [jk, ['tanggal', 'Tanggal tetas atau masuk', 'date'], ['jumlah', 'Jumlah' + unit('ekor'), 'number'], ['asal', 'Sumber', ['Menetas sendiri', 'Beli', 'Pemberian']], ['asal_ket', 'Keterangan sumber', 'text', 'Opsional. Nama penjual atau pemberi'], ['kandang', 'Kandang', kandang], ['kandang_kode', 'Kode kandang', 'text', 'A, B, C, dan seterusnya. Kosongkan untuk umbaran']]],
-    ekor: ['Catat per ekor', [['id_batch', 'Ambil dari batch', [['', 'Tanpa batch'], ...b]], [...jk, 'Diabaikan jika diambil dari batch'], ['kelamin', 'Kelamin', ['Betina', 'Jantan', 'Belum tahu']], ['tanggal_lahir', 'Tanggal lahir', 'date', 'Opsional']]],
+    ekor: ['Catat per ekor', [['id_batch', 'Ambil dari batch', [['', 'Tanpa batch'], ...b]], [...jk, 'Diabaikan jika diambil dari batch'], ['nama', 'Nama panggilan', 'text', 'Opsional. mis. Bangkok A'], ['kelamin', 'Kelamin', ['Betina', 'Jantan', 'Belum tahu']], ['tanggal_lahir', 'Tanggal lahir', 'date', 'Opsional']]],
     kejadian: ['Kejadian', [['target', 'Batch atau ekor', target], ['tipe', 'Kejadian', [['sakit', 'Sakit'], ['mati', 'Mati'], ['sembelih', 'Disembelih'], ['jual', 'Dijual']]], ['jumlah', 'Jumlah' + unit('ekor'), 'number', 'Hanya untuk batch'], tgl, catatan]],
     lanjut: ['Tindak lanjut', [['tipe', 'Tindakan atau hasil', [['perawatan:Isolasi', 'Isolasi'], ['perawatan:Pengobatan', 'Pengobatan'], ['perawatan:Pemantauan', 'Pemantauan'], ['sembuh', 'Sembuh'], ['mati', 'Mati'], ['sembelih', 'Disembelih'], ['jual', 'Dijual']]], tgl, catatan]],
-    telur: ['Produksi telur', [tgl, ['id_batch', 'Batch', [['', 'Campuran'], ...b]], ['jumlah', 'Jumlah' + unit('butir'), 'number'], ['rusak', 'Rusak' + unit('butir'), 'number', 'Opsional'], ['tujuan', 'Untuk', [['konsumsi', 'Konsumsi'], ['tetas', 'Tetas']]]]],
-    tetas: ['Tetaskan telur', [jk, ['metode', 'Metode', ['Mesin 1', 'Mesin 2', 'Induk']], ['tanggal_masuk', 'Tanggal masuk', 'date'], ['jumlah', 'Jumlah' + unit('butir'), 'number']]],
+    telur: ['Ambil telur', [tgl, jk, ['id_jago', 'Jago', ortu('Jantan')], ['id_induk', 'Induk', ortu('Betina')], ['jumlah', 'Jumlah' + unit('butir'), 'number'], ['tujuan', 'Dipisahkan untuk', [['tetas', 'Tetas'], ['konsumsi', 'Konsumsi']]]]],
+    pakai: ['Keluarkan telur', [tgl, ['id_lot', 'Lot', stok().map(l => [l.id, infoLot(l)])], ['jumlah', 'Jumlah' + unit('butir'), 'number'], ['untuk', 'Untuk', ['Dikonsumsi', 'Dijual', 'Rusak']]]],
+    tetas: ['Tetaskan telur', [['metode', 'Metode', ['Mesin 1', 'Mesin 2', 'Induk']], ['id_pengeram', 'Induk pengeram', ortu('Betina'), 'Diisi jika metodenya induk'], ['tanggal_masuk', 'Tanggal masuk', 'date'], ...stok().map(l => ['lot_' + l.id, esc(infoLot(l)), 'number', 'Jumlah butir yang dimasukkan. Kosongkan jika tidak'])]],
     hasil: ['Hasil tetas', [['tanggal', 'Tanggal menetas', 'date'], ['menetas', 'Menetas' + unit('butir'), 'number'], ['infertil', 'Infertil' + unit('butir'), 'number'], ['gagal', 'Gagal' + unit('butir'), 'number']]]
   }[k];
 }
@@ -170,7 +189,7 @@ function input([n, l, t, ket]) {
   else if (t === 'area') el = `<textarea name="${n}" rows="4"></textarea>`;
   else el = `<input name="${n}" type="${t}" ${t === 'number' ? 'min="0" inputmode="numeric"' : ''} value="${t === 'date' && n !== 'tanggal_lahir' ? hariIni() : ''}">`;
   let lain = '';
-  if (Array.isArray(t) && t.includes(LAIN)) {
+  if (Array.isArray(t) && t.some(o => o[0] === '__lain')) {
     lain = `<div data-lain="${n}" hidden><label>Nama baru<input name="${n}_lain"></label>` + (n === 'id_jenis' ? '<label>Lama tetas <small>(hari)</small><input name="lama_tetas" type="number" value="21"></label>' : '') + '</div>';
   }
   return `<label>${l}${el}${ket ? `<small>${ket}</small>` : ''}</label>${lain}`;
@@ -208,6 +227,7 @@ function buka(k, id) {
       Object.assign(d, { tipe, target: 'e:' + id, catatan: [tindakan, d.catatan].filter(Boolean).join(': ') });
       aksi = 'kejadian';
     }
+    if (k === 'tetas') d.lot = Object.keys(d).filter(n => n.startsWith('lot_') && d[n]).map(n => ({ id: n.slice(4), jumlah: d[n] }));
     try {
       await kirim(aksi, d);
       $('dlg').close();
@@ -249,7 +269,7 @@ $('page').onclick = e => {
 
 function render() {
   $('page').innerHTML = `<h2>${menu}</h2>` + halaman();
-  $('nav').replaceChildren(...[['Beranda', '🏠'], ['Ternak', '🐔'], ['Tetas', '🥚'], ['Transaksi', '🧾'], ['Lainnya', '⚙️']].map(([n, ikon]) => {
+  $('nav').replaceChildren(...[['Beranda', '🏠'], ['Ternak', '🐔'], ['Telur', '🥚'], ['Transaksi', '🧾'], ['Lainnya', '⚙️']].map(([n, ikon]) => {
     const b = document.createElement('button');
     const e = document.createElement('span');
     e.textContent = ikon;
