@@ -30,6 +30,13 @@ nav button[aria-current]{color:var(--acc);font-weight:700}
 nav [aria-current] span{background:var(--pill);filter:none;opacity:1}
 #theme{font-size:22px;width:48px;padding:0}
 [hidden]{display:none!important}
+.card small{display:block;color:var(--mut);font-size:14px}
+.aksi{display:flex;flex-wrap:wrap;gap:8px}
+dialog{width:min(92vw,420px);border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:16px}
+dialog::backdrop{background:#0008}
+label{display:block;font-weight:600;font-size:14px;margin-bottom:10px}
+input,select{display:block;width:100%;height:46px;margin-top:4px;padding:0 10px;font:16px 'Source Sans 3',sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--mut);border-radius:10px}
+.utama{background:var(--pill)}
 </style>
 </head>
 <body>
@@ -39,6 +46,7 @@ nav [aria-current] span{background:var(--pill);filter:none;opacity:1}
   <div id="login"></div>
   <section id="page" hidden></section>
 </main>
+<dialog id="dlg"><form id="form"></form></dialog>
 <nav id="nav" hidden aria-label="Menu utama"></nav>
 <script>
 // Isi dua baris ini
@@ -47,7 +55,7 @@ const CLIENT_ID = '643686984952-8kfmi4lgjl3r33nkc72lr5n9b6dadgod.apps.googleuser
 
 const $ = id => document.getElementById(id);
 const root = document.documentElement;
-let data, menu = 'Beranda';
+let data, token, menu = 'Beranda';
 
 function setTheme(t) {
   const dark = t === 'dark';
@@ -66,42 +74,113 @@ function start() {
   google.accounts.id.prompt();
 }
 
-async function load(token) {
+async function kirim(aksi, d) {
+  const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ token, aksi, d }) });
+  const out = await res.json();
+  if (!out.ok) {
+    if (out.error.startsWith('Sesi habis')) { $('login').hidden = false; google.accounts.id.prompt(); }
+    throw new Error(out.error);
+  }
+  data = out;
+}
+
+async function load(t) {
+  token = t;
+  $('login').hidden = true;
+  if (data) return;
   $('msg').textContent = 'Memuat data…';
   try {
-    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ token }) });
-    const out = await res.json();
-    if (!out.ok) throw new Error(out.error);
-    data = out;
-    $('login').hidden = true;
+    await kirim();
     $('page').hidden = $('nav').hidden = false;
-    $('msg').textContent = `Masuk sebagai ${data.nama} (${data.role})`;
+    $('msg').textContent = `Masuk sebagai ${data.nama}`;
     render();
   } catch (e) {
     $('msg').textContent = 'Gagal: ' + e.message;
+    $('login').hidden = false;
   }
 }
 
-function card(a, b) {
-  const d = document.createElement('div');
-  d.className = 'card';
-  for (const [tag, text] of [['strong', a], ['span', b]]) {
-    const el = document.createElement(tag);
-    el.textContent = text;
-    d.append(el);
-  }
-  return d;
+const esc = v => String(v).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const hariIni = () => new Date().toLocaleDateString('sv');
+const jenis = id => (data.JenisUnggas.find(j => j.id === id) || { nama: '?' });
+const ada = x => !['mati', 'sembelih', 'jual'].includes(x.status);
+const aktif = () => data.Penetasan.filter(p => p.menetas === '');
+const card = (a, sub, b = '') => `<div class="card"><div><strong>${esc(a)}</strong><small>${esc(sub)}</small></div><div>${b}</div></div>`;
+const tombol = (k, t) => `<button type="button" data-f="${k}">${t}</button>`;
+
+function kartuTetas(p) {
+  const j = jenis(p.id_jenis);
+  const hari = Math.round((Date.parse(hariIni()) - Date.parse(p.tanggal_masuk)) / 864e5);
+  const info = hari >= j.lama_tetas ? 'waktunya menetas' : hari >= j.stop_balik ? 'stop balik telur' : p.metode === 'Induk' ? 'dierami' : 'balik telur';
+  return card(`${j.nama}, ${p.jumlah} butir`, `${p.metode} · hari ${hari}/${j.lama_tetas} · ${info} · tetas ${p.perkiraan_tetas}`, `<button type="button" data-f="hasil" data-id="${esc(p.id)}">Hasil</button>`);
 }
+
+function halaman() {
+  const ekor = data.Ekor.filter(ada);
+  const tetas = aktif().map(kartuTetas).join('') || card('Belum ada telur ditetaskan', 'Catat lewat menu Tetas');
+  if (menu === 'Beranda') {
+    const populasi = data.Batch.reduce((n, b) => n + b.sisa, ekor.length);
+    const telur = data.ProduksiTelur.filter(t => t.tanggal === hariIni()).reduce((n, t) => n + Number(t.jumlah), 0);
+    return card('Populasi', 'semua unggas', `<strong>${populasi}</strong>`) + card('Telur hari ini', 'butir', `<strong>${telur}</strong>`) + '<h2>Penetasan</h2>' + tetas;
+  }
+  if (menu === 'Ternak') {
+    return `<div class="aksi">${tombol('batch', '+ Batch')}${tombol('ekor', '+ Ekor')}${tombol('kejadian', '+ Kejadian')}</div><h2>Batch</h2>` +
+      (data.Batch.map(b => card(b.kode, `${jenis(b.id_jenis).nama} · ${b.tanggal} ${b.kandang}`, `${b.sisa} ekor`)).join('') || card('Belum ada batch', 'Ketuk + Batch')) +
+      '<h2>Per ekor</h2>' + (data.Ekor.map(x => card(x.kode, `${jenis(x.id_jenis).nama} · ${x.kelamin}`, esc(x.status))).join('') || card('Belum ada data per ekor', 'Ketuk + Ekor'));
+  }
+  if (menu === 'Tetas') {
+    return `<div class="aksi">${tombol('telur', '+ Produksi telur')}${tombol('tetas', '+ Tetaskan')}</div><h2>Sedang ditetaskan</h2>${tetas}<h2>Produksi terakhir</h2>` +
+      data.ProduksiTelur.slice(-10).reverse().map(t => card(t.tanggal, `untuk ${t.tujuan}, rusak ${t.rusak}`, `${esc(t.jumlah)} butir`)).join('');
+  }
+  return card(menu, 'Dibuat di tahap berikutnya');
+}
+
+// Setiap isian: [nama, label, tipe atau daftar pilihan]
+function isian(k) {
+  const j = data.JenisUnggas.filter(x => String(x.aktif).toUpperCase() === 'TRUE').map(x => [x.id, x.nama]);
+  const b = data.Batch.filter(x => x.sisa > 0).map(x => [x.id, `${x.kode} (${x.sisa})`]);
+  const target = [...b.map(([id, n]) => ['b:' + id, n]), ...data.Ekor.filter(ada).map(x => ['e:' + x.id, x.kode])];
+  return {
+    batch: ['Batch baru', [['id_jenis', 'Jenis', j], ['tanggal', 'Tanggal tetas/masuk', 'date'], ['jumlah', 'Jumlah ekor', 'number'], ['asal', 'Asal', 'text'], ['kandang', 'Kandang', 'text']]],
+    ekor: ['Catat per ekor', [['id_batch', 'Ambil dari batch', [['', 'Tanpa batch'], ...b]], ['id_jenis', 'Jenis (jika tanpa batch)', j], ['kelamin', 'Kelamin', ['Betina', 'Jantan', 'Belum tahu']], ['tanggal_lahir', 'Tanggal lahir (boleh kosong)', 'date']]],
+    kejadian: ['Kejadian', [['target', 'Batch atau ekor', target], ['tipe', 'Kejadian', ['sakit', 'sembuh', 'mati', 'sembelih', 'jual']], ['jumlah', 'Jumlah (untuk batch)', 'number'], ['tanggal', 'Tanggal', 'date'], ['catatan', 'Catatan', 'text']]],
+    telur: ['Produksi telur', [['tanggal', 'Tanggal', 'date'], ['id_batch', 'Batch', [['', 'Campuran'], ...b]], ['jumlah', 'Jumlah butir', 'number'], ['rusak', 'Rusak', 'number'], ['tujuan', 'Untuk', ['konsumsi', 'tetas']]]],
+    tetas: ['Tetaskan telur', [['id_jenis', 'Jenis', j], ['metode', 'Metode', ['Mesin 1', 'Mesin 2', 'Induk']], ['tanggal_masuk', 'Tanggal masuk', 'date'], ['jumlah', 'Jumlah butir', 'number']]],
+    hasil: ['Hasil tetas', [['tanggal', 'Tanggal menetas', 'date'], ['menetas', 'Menetas', 'number'], ['infertil', 'Infertil', 'number'], ['gagal', 'Gagal', 'number']]]
+  }[k];
+}
+
+function buka(k, id) {
+  const [judul, daftar] = isian(k);
+  $('form').innerHTML = `<h2>${judul}</h2>` + daftar.map(([n, l, t]) => `<label>${l}` + (Array.isArray(t)
+    ? `<select name="${n}">${t.map(o => [].concat(o)).map(([v, x = v]) => `<option value="${esc(v)}">${esc(x)}</option>`).join('')}</select>`
+    : `<input name="${n}" type="${t}" ${t === 'number' ? 'min="0" inputmode="numeric"' : ''} value="${t === 'date' && n !== 'tanggal_lahir' ? hariIni() : ''}">`) + '</label>').join('') +
+    '<p id="err" role="alert"></p><div class="aksi"><button class="utama">Simpan</button><button type="button" id="batal">Batal</button></div>';
+  $('batal').onclick = () => $('dlg').close();
+  $('form').onsubmit = async e => {
+    e.preventDefault();
+    const s = e.submitter;
+    s.disabled = true;
+    $('err').textContent = 'Menyimpan…';
+    try {
+      await kirim(k, { ...Object.fromEntries(new FormData($('form'))), id });
+      $('dlg').close();
+      render();
+    } catch (err) {
+      $('err').textContent = err.message;
+      s.disabled = false;
+    }
+  };
+  $('dlg').showModal();
+}
+
+$('page').onclick = e => {
+  const b = e.target.closest('[data-f]');
+  if (b) buka(b.dataset.f, b.dataset.id);
+};
 
 function render() {
-  const h = document.createElement('h2');
-  h.textContent = menu;
-  $('page').replaceChildren(h);
-  if (menu === 'Beranda') {
-    $('page').append(...data.jenis.map(j => card(j.nama, `tetas ${j.lama_tetas} hari`)));
-  } else {
-    $('page').append(card(menu, 'Dibuat di tahap berikutnya'));
-  }
+  $('page').innerHTML = `<h2>${menu}</h2>` + halaman();
   $('nav').replaceChildren(...[['Beranda', '🏠'], ['Ternak', '🐔'], ['Tetas', '🥚'], ['Transaksi', '🧾'], ['Lainnya', '⚙️']].map(([n, ikon]) => {
     const b = document.createElement('button');
     const e = document.createElement('span');
@@ -114,6 +193,7 @@ function render() {
   }));
 }
 
+// Login di HP bisa butuh tombol lagi setelah sesi 1 jam habis
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
 </body>
