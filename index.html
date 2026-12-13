@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
 <title>Yelena Home Farm</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.png">
@@ -10,8 +11,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap">
 <script src="https://accounts.google.com/gsi/client" async onload="start()"></script>
 <style>
-:root{--bg:#FAF8F4;--card:#fff;--ink:#3F3936;--mut:#6B625D;--line:#E8E1D8;--acc:#9C5337}
-:root[data-theme=dark]{--bg:#1F1C1A;--card:#2A2624;--ink:#F4EFE9;--mut:#BDB3AA;--line:#423C38;--acc:#E59A7C}
+:root{--bg:#FAF8F4;--card:#fff;--ink:#3F3936;--mut:#6B625D;--line:#E8E1D8;--acc:#9C5337;--pill:#F3DDD3;--off:#6F6F6F;color-scheme:light}
+:root[data-theme=dark]{--bg:#1F1C1A;--card:#2A2624;--ink:#F4EFE9;--mut:#BDB3AA;--line:#423C38;--acc:#E59A7C;--pill:#5A3526;--off:#A8A8A8;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px 'Source Sans 3',sans-serif}
 main{max-width:640px;margin:auto;padding:20px 20px 96px}
@@ -23,14 +24,17 @@ button{font:600 15px 'Source Sans 3',sans-serif;color:var(--ink);background:var(
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:10px;display:flex;justify-content:space-between;gap:12px}
 .mut{color:var(--mut)}
 nav{position:fixed;inset:auto 0 0 0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;background:none;color:var(--mut);padding:0;height:64px}
-nav button[aria-current]{color:var(--acc)}
+nav button{flex:1;min-width:0;border:0;background:none;color:var(--off);padding:8px 0;height:68px;display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:400;font-size:13px}
+nav span{font-size:20px;line-height:30px;width:56px;border-radius:15px;filter:grayscale(1);opacity:.7}
+nav button[aria-current]{color:var(--acc);font-weight:700}
+nav [aria-current] span{background:var(--pill);filter:none;opacity:1}
+#theme{font-size:22px;width:48px;padding:0}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-  <header><img src="icon.png" alt="Logo Yelena"><h1>Yelena Home Farm</h1><button id="theme">Tema</button></header>
+  <header><img src="icon.png" alt="Logo Yelena"><h1>Yelena Home Farm</h1><button id="theme" type="button">🌙</button></header>
   <p id="msg" class="mut" role="status">Silakan masuk dengan akun Google Owner.</p>
   <div id="login"></div>
   <section id="page" hidden></section>
@@ -45,7 +49,14 @@ const $ = id => document.getElementById(id);
 const root = document.documentElement;
 let data, menu = 'Beranda';
 
-function setTheme(t) { root.dataset.theme = t; localStorage.setItem('tema', t); }
+function setTheme(t) {
+  const dark = t === 'dark';
+  root.dataset.theme = t;
+  localStorage.setItem('tema', t);
+  document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#FFFFFF';
+  $('theme').textContent = dark ? '☀️' : '🌙';
+  $('theme').setAttribute('aria-label', dark ? 'Ganti ke tema terang' : 'Ganti ke tema gelap');
+}
 setTheme(localStorage.getItem('tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
 $('theme').onclick = () => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
 
@@ -91,9 +102,12 @@ function render() {
   } else {
     $('page').append(card(menu, 'Dibuat di tahap berikutnya'));
   }
-  $('nav').replaceChildren(...['Beranda', 'Ternak', 'Tetas', 'Transaksi', 'Lainnya'].map(n => {
+  $('nav').replaceChildren(...[['Beranda', '🏠'], ['Ternak', '🐔'], ['Tetas', '🥚'], ['Transaksi', '🧾'], ['Lainnya', '⚙️']].map(([n, ikon]) => {
     const b = document.createElement('button');
-    b.textContent = n;
+    const e = document.createElement('span');
+    e.textContent = ikon;
+    e.setAttribute('aria-hidden', 'true');
+    b.append(e, n);
     if (n === menu) b.setAttribute('aria-current', 'page');
     b.onclick = () => { menu = n; render(); };
     return b;
