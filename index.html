@@ -3,7 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#FFFFFF">
+<meta name="theme-color" content="#060606">
+<meta name="mobile-web-app-capable" content="yes">
+<script>
+// Terapkan tema sedini mungkin supaya bar HP langsung mengikuti
+(function () {
+  var t = localStorage.getItem('tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  document.documentElement.dataset.theme = t;
+  document.documentElement.style.colorScheme = t;
+  document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#060606' : '#FFFFFF';
+})();
+addEventListener('pageshow', function () { if (window.setTheme) setTheme(document.documentElement.dataset.theme); });
+</script>
 <title>Yelena Home Farm</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.png">
@@ -82,8 +93,9 @@ if (!['Beranda', 'Ternak', 'Telur', 'Transaksi', 'Lainnya', 'Laporan'].includes(
 function setTheme(t) {
   const dark = t === 'dark';
   root.dataset.theme = t;
+  root.style.colorScheme = t;
   localStorage.setItem('tema', t);
-  document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#FFFFFF';
+  document.querySelector('meta[name=theme-color]').content = dark ? '#060606' : '#FFFFFF';
   $('theme').textContent = dark ? '☀️' : '🌙';
   $('theme').setAttribute('aria-label', dark ? 'Ganti ke tema terang' : 'Ganti ke tema gelap');
 }
