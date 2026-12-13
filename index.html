@@ -239,6 +239,7 @@ function pengaturan() {
   return `<h2>Galeri</h2>${galeri}<h2>Jenis unggas</h2>${jenisList}<h2>Bahan pakan</h2>${pakan}<h2>Riwayat input</h2>${riwayatInput}`;
 }
 
+const TIPE = ['Customer', 'Supplier pakan', 'Supplier ternak'];
 const YA = [['TRUE', 'Aktif'], ['FALSE', 'Nonaktif']];
 const ISIAN_UBAH = {
   Kontak: [['nama', 'Nama', 'text'], ['tipe', 'Tipe', TIPE], ['nomor_hp', 'Nomor HP', 'tel'], ['alamat', 'Alamat', 'area'], ['link_maps', 'Link Google Maps', 'url'], ['aktif', 'Status', YA]],
@@ -394,7 +395,6 @@ function formImpor() {
   };
 }
 
-const TIPE = ['Customer', 'Supplier pakan', 'Supplier ternak'];
 const TIPE_LAMA = { Pembeli: 'Customer', Pemasok: 'Supplier' };
 
 function unduhKontak() {
