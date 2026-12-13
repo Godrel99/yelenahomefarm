@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Yelena Home Farm</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap">
+<script src="https://accounts.google.com/gsi/client" async onload="start()"></script>
+<style>
+:root{--bg:#FAF8F4;--card:#fff;--ink:#3F3936;--mut:#6B625D;--line:#E8E1D8;--acc:#9C5337}
+:root[data-theme=dark]{--bg:#1F1C1A;--card:#2A2624;--ink:#F4EFE9;--mut:#BDB3AA;--line:#423C38;--acc:#E59A7C}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px 'Source Sans 3',sans-serif}
+main{max-width:640px;margin:auto;padding:20px 20px 96px}
+header{display:flex;align-items:center;gap:12px}
+header img{width:48px;height:48px;border-radius:12px}
+h1{font-size:22px;margin:0;flex:1}
+h2{font-size:18px}
+button{font:600 15px 'Source Sans 3',sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-top:10px;display:flex;justify-content:space-between;gap:12px}
+.mut{color:var(--mut)}
+nav{position:fixed;inset:auto 0 0 0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;color:var(--mut);padding:0;height:64px}
+nav button[aria-current]{color:var(--acc)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header><img src="icon.png" alt="Logo Yelena"><h1>Yelena Home Farm</h1><button id="theme">Tema</button></header>
+  <p id="msg" class="mut" role="status">Silakan masuk dengan akun Google Owner.</p>
+  <div id="login"></div>
+  <section id="page" hidden></section>
+</main>
+<nav id="nav" hidden aria-label="Menu utama"></nav>
+<script>
+// Isi dua baris ini
+const API_URL = 'https://script.google.com/macros/s/AKfycbzF9glyIPXBMvtOzR7tB1Bmgrijhvl9nu-3ME86DsaaNJRhqP3en94YVJ3rjASRd39k/exec';
+const CLIENT_ID = '643686984952-8kfmi4lgjl3r33nkc72lr5n9b6dadgod.apps.googleusercontent.com';
+
+const $ = id => document.getElementById(id);
+const root = document.documentElement;
+let data, menu = 'Beranda';
+
+function setTheme(t) { root.dataset.theme = t; localStorage.setItem('tema', t); }
+setTheme(localStorage.getItem('tema') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+$('theme').onclick = () => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+
+function start() {
+  google.accounts.id.initialize({ client_id: CLIENT_ID, callback: r => load(r.credential), auto_select: true });
+  google.accounts.id.renderButton($('login'), { theme: 'outline', size: 'large' });
+  google.accounts.id.prompt();
+}
+
+async function load(token) {
+  $('msg').textContent = 'Memuat data…';
+  try {
+    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ token }) });
+    const out = await res.json();
+    if (!out.ok) throw new Error(out.error);
+    data = out;
+    $('login').hidden = true;
+    $('page').hidden = $('nav').hidden = false;
+    $('msg').textContent = `Masuk sebagai ${data.nama} (${data.role})`;
+    render();
+  } catch (e) {
+    $('msg').textContent = 'Gagal: ' + e.message;
+  }
+}
+
+function card(a, b) {
+  const d = document.createElement('div');
+  d.className = 'card';
+  for (const [tag, text] of [['strong', a], ['span', b]]) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    d.append(el);
+  }
+  return d;
+}
+
+function render() {
+  const h = document.createElement('h2');
+  h.textContent = menu;
+  $('page').replaceChildren(h);
+  if (menu === 'Beranda') {
+    $('page').append(...data.jenis.map(j => card(j.nama, `tetas ${j.lama_tetas} hari`)));
+  } else {
+    $('page').append(card(menu, 'Dibuat di tahap berikutnya'));
+  }
+  $('nav').replaceChildren(...['Beranda', 'Ternak', 'Tetas', 'Transaksi', 'Lainnya'].map(n => {
+    const b = document.createElement('button');
+    b.textContent = n;
+    if (n === menu) b.setAttribute('aria-current', 'page');
+    b.onclick = () => { menu = n; render(); };
+    return b;
+  }));
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
