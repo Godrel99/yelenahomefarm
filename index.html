@@ -52,6 +52,9 @@ td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right}
 #cetak{display:none}
 #qr{background:#fff;padding:12px;width:max-content;margin:12px auto}
 @media print{body{background:#fff}main,nav,dialog{display:none!important}#cetak{display:block;color:#000;padding:8px;--ink:#000;--line:#ccc;--card:#fff;--mut:#444;--acc:#9C5337;-webkit-print-color-adjust:exact;print-color-adjust:exact}#cetak button,#cetak .aksi{display:none}}
+video{width:100%;max-height:45vh;border-radius:12px;background:#000;margin-bottom:8px}
+video.cermin{transform:scaleX(-1)}
+#kamera{margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -153,7 +156,7 @@ function halaman() {
   if (menu === 'Telur') {
     const lots = stok().map(l => {
       const umur = selisih(l.tanggal, hariIni());
-      return card(`${l.kode || l.tanggal} · ${jenis(l.id_jenis).nama}`, `${asalOrtu(l)} · untuk ${l.tujuan} · disimpan ${umur} hari${l.tujuan === 'tetas' && umur > 7 ? ', segera tetaskan' : ''}`, `${l.sisa} butir<br>` + tombolHapus('ProduksiTelur', l.id));
+      return card(`${l.kode || l.tanggal} · ${jenis(l.id_jenis).nama}`, `${asalOrtu(l)} · untuk ${l.tujuan} · disimpan ${umur} hari${l.tujuan === 'tetas' && umur > 7 ? ', segera tetaskan' : ''}`, `${l.sisa} butir<br>` + tombolData('qr', 'lot:' + l.id, 'QR') + tombolHapus('ProduksiTelur', l.id));
     }).join('') || card('Belum ada telur tersimpan', 'Ketuk + Ambil telur');
     const induk = data.Ekor.map(x => {
       const l = data.ProduksiTelur.filter(t => t.id_induk === x.id);
@@ -177,7 +180,7 @@ const infoLot = l => `${l.kode || l.tanggal}: ${jenis(l.id_jenis).nama}, sisa ${
 const ortu = kelamin => [['', 'Tidak diketahui'], ...data.Ekor.filter(x => ada(x) && x.kelamin === kelamin).map(x => [x.id, label(x)]), ['__lain', 'Daftarkan baru…']];
 
 const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID');
-const stokPakan = () => data.Barang.map(b => card(b.nama, b.stok <= b.stok_minimum ? 'Stok menipis' : 'Stok cukup', `${b.stok} ${esc(b.satuan)}`)).join('') || card('Belum ada pakan', 'Catat lewat + Beli pakan');
+const stokPakan = () => data.Barang.map(b => card(b.nama, b.stok <= b.stok_minimum ? 'Stok menipis' : 'Stok cukup', `${b.stok} ${esc(b.satuan)}<br>` + tombolData('qr', 'barang:' + b.id, 'QR'))).join('') || card('Belum ada pakan', 'Catat lewat + Beli pakan');
 
 function kas() {
   const bulan = hariIni().slice(0, 7);
@@ -194,9 +197,9 @@ function transaksi() {
     const d = data.RincianTransaksi.find(x => x.id_transaksi === t.id) || {};
     const k = data.Kontak.find(x => x.id === t.id_kontak);
     return card(`${{ jual: 'Jual', beli: 'Beli', biaya: 'Biaya' }[t.tipe]}: ${d.id_item}`, `${t.tanggal} · ${d.jumlah} × ${rp(d.harga)}${k ? ' · ' + k.nama : ''} · ${t.status_pesanan} · ${t.status_bayar}`,
-      `<strong>${rp(t.total)}</strong>` + (t.status_pesanan !== 'Selesai' || t.status_bayar !== 'Lunas' ? `<br><button type="button" data-f="status" data-id="${esc(t.id)}">Ubah status</button>` : '') + '<br>' + tombolHapus('Transaksi', t.id) + (t.tipe === 'jual' ? tombolData('nota', t.id, t.status_bayar === 'Lunas' ? '🖨️ Nota' : '🖨️ Faktur') : ''));
+      `<strong>${rp(t.total)}</strong>` + (t.status_pesanan !== 'Selesai' || t.status_bayar !== 'Lunas' ? `<br><button type="button" data-f="status" data-id="${esc(t.id)}">Ubah status</button>` : '') + '<br>' + tombolHapus('Transaksi', t.id) + tombolData('nota', t.id, t.tipe !== 'jual' ? '🖨️ Bukti' : t.status_bayar === 'Lunas' ? '🖨️ Nota' : '🖨️ Faktur'));
   }).join('') || card('Belum ada transaksi', 'Ketuk tombol di atas');
-  return `<div class="aksi">${tombol('jual', '+ Jual')}${tombol('belipakan', '+ Beli pakan')}${tombol('beliunggas', '+ Beli unggas/telur')}${tombol('biaya', '+ Biaya')}${tombol('pakaipakan', 'Pakai pakan')}</div>${kas()}<h2>Stok pakan</h2>${stokPakan()}<h2>Riwayat</h2>${daftar}`;
+  return `<div class="aksi">${tombol('jual', '+ Jual')}${tombol('belipakan', '+ Beli pakan')}${tombol('beliunggas', '+ Beli unggas/telur')}${tombol('biaya', '+ Biaya')}${tombol('pakaipakan', 'Pakai pakan')}${tombol('pindai', '📷 Pindai nota')}</div>${kas()}<h2>Stok pakan</h2>${stokPakan()}<h2>Riwayat</h2>${daftar}`;
 }
 
 function kontak() {
@@ -235,8 +238,8 @@ function pengaturan() {
   const jenisList = data.JenisUnggas.map(j => card(j.nama, `Tetas ${j.lama_tetas} hari · berhenti dibalik hari ke-${j.stop_balik} · ${String(j.aktif).toUpperCase() === 'TRUE' ? 'aktif' : 'nonaktif'}`, tombolData('ubah', 'JenisUnggas:' + j.id, 'Ubah'))).join('');
   const pakan = data.Barang.map(b => card(b.nama, `${b.satuan} · batas menipis ${b.stok_minimum}`, tombolData('ubah', 'Barang:' + b.id, 'Ubah'))).join('') || card('Belum ada pakan', 'Tambah lewat + Beli pakan');
   const riwayatInput = data.riwayat.filter(x => x.aksi !== 'media').map(x => card(JUDUL[x.aksi] || x.aksi, [x.tanggal, x.d.tanggal && 'untuk ' + x.d.tanggal, x.d.jumlah && 'jumlah ' + x.d.jumlah, x.d.nama, x.d.uraian].filter(Boolean).join(' · '), (data.owner ? tombolData('batal', x.id, 'Batalkan') : ''))).join('') || card('Belum ada input', 'Input baru akan muncul di sini');
-  const galeri = data.Media.slice().reverse().map(m => card(`${m.jenis}: ${namaTerkait(m.terkait)}`, m.dibuat, (/^https:/.test(m.link_drive) ? `<a href="${esc(m.link_drive)}" target="_blank" rel="noopener">Buka</a> ` : '') + tombolHapus('Media', m.id))).join('') || card('Belum ada foto atau video', 'Ketuk 📷 Tambah foto/video');
-  return `<h2>Galeri</h2>${galeri}<h2>Jenis unggas</h2>${jenisList}<h2>Bahan pakan</h2>${pakan}<h2>Riwayat input</h2>${riwayatInput}`;
+  const galeri = [...new Set(data.Media.map(m => pecah(m.terkait)[0]))].map(a => `<h2>📁 ${esc(a)}</h2>` + data.Media.filter(m => pecah(m.terkait)[0] === a).reverse().map(m => card(`${m.jenis}: ${namaTerkait(pecah(m.terkait)[1])}`, m.dibuat, (/^https:/.test(m.link_drive) ? `<a href="${esc(m.link_drive)}" target="_blank" rel="noopener">Buka</a> ` : '') + tombolHapus('Media', m.id))).join('')).join('') || card('Belum ada foto atau video', 'Ketuk 📷 Tambah foto/video');
+  return `<h2>Album</h2>${galeri}<h2>Jenis unggas</h2>${jenisList}<h2>Bahan pakan</h2>${pakan}<h2>Riwayat input</h2>${riwayatInput}`;
 }
 
 const TIPE = ['Customer', 'Supplier pakan', 'Supplier ternak'];
@@ -298,11 +301,13 @@ function formBatal(id) {
 }
 
 let periode = 'Harian';
-const BANYAK = { Harian: 7, Mingguan: 8, Bulanan: 12, Tahunan: 5 };
+const BANYAK = { Harian: 7, Mingguan: 8, Bulanan: 12, Tahunan: 5, Kustom: 0 };
+let dari = new Date(Date.now() - 29 * 864e5).toLocaleDateString('sv'), sampai = new Date().toLocaleDateString('sv');
+const hariRentang = () => Math.round((Date.parse(sampai) - Date.parse(dari)) / 864e5) + 1;
 const KOLOM = ['Periode', 'Telur', 'Menetas', 'Mati', 'Masuk', 'Keluar'];
 
 function kunci(tgl) {
-  if (periode === 'Bulanan') return tgl.slice(0, 7);
+  if (periode === 'Bulanan' || (periode === 'Kustom' && hariRentang() > 62)) return tgl.slice(0, 7);
   if (periode === 'Tahunan') return tgl.slice(0, 4);
   const d = new Date(tgl + 'T00:00:00Z');
   if (periode === 'Mingguan') d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
@@ -320,7 +325,14 @@ function rekap() {
     else if (periode === 'Bulanan') d.setUTCMonth(d.getUTCMonth() - 1);
     else d.setUTCFullYear(d.getUTCFullYear() - 1);
   }
-  const tambah = (tgl, i, n) => { const b = tgl && baris.get(kunci(tgl)); if (b) b[i] += Number(n) || 0; };
+  if (periode === 'Kustom') {
+    for (let t = Date.parse(sampai); t >= Date.parse(dari) && sampai >= dari; t -= 864e5) baris.set(kunci(new Date(t).toISOString().slice(0, 10)), [0, 0, 0, 0, 0]);
+  }
+  const tambah = (tgl, i, n) => {
+    if (periode === 'Kustom' && (tgl < dari || tgl > sampai)) return;
+    const b = tgl && baris.get(kunci(tgl));
+    if (b) b[i] += Number(n) || 0;
+  };
   data.ProduksiTelur.forEach(t => tambah(t.tanggal, 0, t.jumlah));
   // Hasil tetas dihitung pada tanggal batch terbentuk
   data.Batch.filter(b => String(b.asal).startsWith('Tetas ')).forEach(b => tambah(b.tanggal, 1, b.jumlah_awal));
@@ -340,7 +352,8 @@ function grafik(judul, baris, i, format) {
 function laporan() {
   const baris = rekap();
   const angkaSaja = n => n;
-  return `<div class="aksi">${Object.keys(BANYAK).map(p => `<button type="button" data-f="periode" data-id="${p}" ${p === periode ? 'class="utama" aria-pressed="true"' : ''}>${p}</button>`).join('')}</div>` +
+  return `<div class="aksi">${Object.keys(BANYAK).map(p => `<button type="button" data-f="periode" data-id="${p}" ${p === periode ? 'class="utama" aria-pressed="true"' : ''}>${p}</button>`).join('')}${tombol('cetak', '🖨️ Cetak')}</div>` +
+    (periode === 'Kustom' ? `<label>Dari tanggal<input type="date" data-rentang="dari" value="${dari}"></label><label>Sampai tanggal<input type="date" data-rentang="sampai" value="${sampai}"></label>` : '') +
     grafik('Telur (butir)', baris, 0, angkaSaja) + grafik('Pemasukan', baris, 3, rp) + grafik('Pengeluaran', baris, 4, rp) +
     `<h2>Tabel</h2><div class="geser"><table><tr>${KOLOM.map(k => `<th>${k}</th>`).join('')}</tr>${baris.map(([k, v]) => `<tr><td>${k}</td>${v.map((n, i) => `<td>${i > 2 ? rp(n) : n}</td>`).join('')}</tr>`).join('')}</table></div><div class="aksi">${tombol('csv', '📤 Ekspor CSV')}${tombol('cetak', '🖨️ Cetak')}</div>`;
 }
@@ -433,40 +446,131 @@ function nota(id) {
   const t = data.Transaksi.find(x => x.id === id);
   const d = data.RincianTransaksi.find(x => x.id_transaksi === id) || {};
   const k = data.Kontak.find(x => x.id === t.id_kontak);
-  cetak(`<h2>${t.status_bayar === 'Lunas' ? 'Nota' : 'Faktur'} ${esc(t.id.slice(1).toUpperCase())}</h2><p>Tanggal: ${esc(t.tanggal)}<br>Customer: ${esc(k ? `${k.nama} ${k.nomor_hp}` : '-')}<br>${esc(k ? k.alamat : '')}</p>` +
-    card(d.id_item, `${d.jumlah} × ${rp(d.harga)}`, rp(t.total)) + card('Total', t.status_bayar, `<strong>${rp(t.total)}</strong>`) + '<p>Terima kasih.</p>');
+  const qr = gambarQr('trx:' + id);
+  cetak(`<h2>${t.tipe !== 'jual' ? 'Bukti' : t.status_bayar === 'Lunas' ? 'Nota' : 'Faktur'} ${esc(t.id.slice(1).toUpperCase())}</h2><p>Tanggal: ${esc(t.tanggal)}<br>${t.tipe === 'jual' ? 'Customer' : 'Supplier'}: ${esc(k ? `${k.nama} ${k.nomor_hp}` : '-')}<br>${esc(k ? k.alamat : '')}</p>` +
+    card(d.id_item, `${d.jumlah} × ${rp(d.harga)}`, rp(t.total)) + card('Total', t.status_bayar, `<strong>${rp(t.total)}</strong>`) + `<p><img src="${qr}" alt="Kode QR" width="110"></p><p>Terima kasih.</p>`);
 }
+
+const pecah = t => String(t).includes('|') ? String(t).split('|') : ['Umum', String(t)];
 
 function namaTerkait(ref) {
   const [jenisRef, id] = String(ref).split(':');
-  if (jenisRef === 'batch') return (data.Batch.find(b => b.id === id) || {}).kode || 'Batch';
-  if (jenisRef === 'ekor') { const x = data.Ekor.find(e => e.id === id); return x ? x.nama || x.kode : 'Ekor'; }
+  const cariId = tab => data[tab].find(x => x.id === id) || {};
+  if (jenisRef === 'batch') return cariId('Batch').kode || 'Batch';
+  if (jenisRef === 'ekor') return cariId('Ekor').nama || cariId('Ekor').kode || 'Ekor';
+  if (jenisRef === 'barang') return cariId('Barang').nama || 'Pakan';
+  if (jenisRef === 'lot') return cariId('ProduksiTelur').kode || 'Telur';
+  if (jenisRef === 'trx') return 'Transaksi ' + String(id).slice(1).toUpperCase();
   return 'Umum';
+}
+
+function gambarQr(ref) {
+  if (!window.QRCode) return '';
+  const el = document.createElement('div');
+  new QRCode(el, { text: `${location.origin}${location.pathname}#q/${ref}`, width: 180, height: 180 });
+  const c = el.querySelector('canvas');
+  return c ? c.toDataURL() : '';
 }
 
 function detail(ref) {
   const [jenisRef, id] = ref.split(':');
-  const x = (jenisRef === 'batch' ? data.Batch : data.Ekor).find(v => v.id === id);
+  const tab = { batch: 'Batch', ekor: 'Ekor', barang: 'Barang', lot: 'ProduksiTelur', trx: 'Transaksi' }[jenisRef];
+  const x = tab && data[tab].find(v => v.id === id);
   dariQr = '';
-  if (!x) return;
-  const info = jenisRef === 'batch' ? `${jenis(x.id_jenis).nama} · ${x.sisa} ekor · ${x.kandang}` : `${jenis(x.id_jenis).nama} · ${x.kelamin} · ${NAMA[x.status] || x.status}`;
-  const foto = data.Media.filter(m => m.terkait === ref && /^https:/.test(m.link_drive)).map(m => `<p><a href="${esc(m.link_drive)}" target="_blank" rel="noopener">${m.jenis} ${m.dibuat}</a></p>`).join('');
-  tampil(`<h2>${esc(namaTerkait(ref))}</h2><p>${esc(info)}</p><div id="qr"></div>${foto}<div class="aksi"><button type="button" id="label">🖨️ Cetak label</button><button type="button" data-tutup>Tutup</button></div>`);
-  if (window.QRCode) new QRCode($('qr'), { text: `${location.origin}${location.pathname}#q/${ref}`, width: 180, height: 180 });
-  $('label').onclick = () => {
-    const c = $('qr').querySelector('canvas');
-    if (c) cetak(`<h2>${esc(namaTerkait(ref))}</h2><p>${esc(info)}</p><img src="${c.toDataURL()}" alt="Kode QR" width="180">`);
+  if (!x) return tampil('<h2>Data tidak ditemukan</h2><p>Mungkin sudah dihapus.</p><button type="button" data-tutup>Tutup</button>');
+  const d = jenisRef === 'trx' ? data.RincianTransaksi.find(v => v.id_transaksi === id) || {} : {};
+  const info = {
+    batch: () => `${jenis(x.id_jenis).nama} · ${x.sisa} ekor · ${x.kandang}`,
+    ekor: () => `${jenis(x.id_jenis).nama} · ${x.kelamin} · ${NAMA[x.status] || x.status}`,
+    barang: () => `Stok ${x.stok} ${x.satuan}`,
+    lot: () => `${infoLot(x)} · ${x.tanggal}`,
+    trx: () => `${x.tanggal} · ${d.id_item} · ${rp(x.total)} · ${x.status_bayar}`
+  }[jenisRef]();
+  const qr = gambarQr(ref);
+  const foto = data.Media.filter(m => pecah(m.terkait)[1] === ref && /^https:/.test(m.link_drive)).map(m => `<p><a href="${esc(m.link_drive)}" target="_blank" rel="noopener">${m.jenis} ${m.dibuat}</a></p>`).join('');
+  tampil(`<h2>${esc(namaTerkait(ref))}</h2><p>${esc(info)}</p><p><img src="${qr}" alt="Kode QR" width="180"></p>${foto}<div class="aksi"><button type="button" id="label">${jenisRef === 'trx' ? '🖨️ Cetak nota' : '🖨️ Cetak label'}</button><button type="button" data-tutup>Tutup</button></div>`);
+  $('label').onclick = () => jenisRef === 'trx' ? nota(id) : cetak(`<h2>${esc(namaTerkait(ref))}</h2><p>${esc(info)}</p><img src="${qr}" alt="Kode QR" width="180">`);
+}
+
+// Kamera dipakai untuk memindai dan memotret. Cermin hanya mengubah tampilan, bukan hasil.
+let aliran, arah = 'environment', tangkapan, kotor = false;
+
+function matikan() {
+  if (aliran) aliran.getTracks().forEach(t => t.stop());
+  aliran = null;
+}
+
+async function kamera(tombolTambahan) {
+  const wadah = $('kamera');
+  wadah.innerHTML = `<video autoplay playsinline muted></video><div class="aksi"><button type="button" id="ganti">🔄 Depan/belakang</button><button type="button" id="cermin">↔️ Cermin</button>${tombolTambahan}</div>`;
+  const video = wadah.querySelector('video');
+  const nyala = async () => {
+    matikan();
+    try {
+      aliran = await navigator.mediaDevices.getUserMedia({ video: { facingMode: arah } });
+      if (!video.isConnected) return matikan();
+      video.srcObject = aliran;
+    } catch (e) { $('err').textContent = 'Kamera tidak bisa dibuka. Izinkan akses kamera atau pilih file.'; }
   };
+  $('ganti').onclick = () => { arah = arah === 'environment' ? 'user' : 'environment'; nyala(); };
+  $('cermin').onclick = () => video.classList.toggle('cermin');
+  await nyala();
+  return video;
 }
 
 function pindai() {
   const bisa = 'BarcodeDetector' in window;
-  tampil('<h2>Pindai QR</h2>' + (bisa ? '<label>Foto kode QR<input id="foto" type="file" accept="image/*" capture="environment"></label>' : '<p>Browser ini belum mendukung. Pindai dengan kamera HP atau Google Lens.</p>') + '<div class="aksi"><button type="button" data-tutup>Tutup</button></div>');
-  if (bisa) $('foto').onchange = async e => {
-    const [hasil] = await new BarcodeDetector({ formats: ['qr_code'] }).detect(await createImageBitmap(e.target.files[0]));
+  tampil('<h2>Pindai QR</h2>' + (bisa ? '<div id="kamera"></div><label>Atau pilih foto<input id="foto" type="file" accept="image/*"></label>' : '<p>Browser ini belum mendukung. Pindai dengan kamera HP atau Google Lens.</p>') + '<div class="aksi"><button type="button" data-tutup>Tutup</button></div>');
+  if (!bisa) return;
+  const pembaca = new BarcodeDetector({ formats: ['qr_code'] });
+  const baca = async sumber => {
+    const [hasil] = await pembaca.detect(sumber);
     const ref = hasil && hasil.rawValue.split('#q/')[1];
-    if (ref) detail(ref); else $('err').textContent = 'QR tidak terbaca, coba foto ulang.';
+    if (ref) detail(ref);
+    return ref;
   };
+  $('foto').onchange = async e => { if (!await baca(await createImageBitmap(e.target.files[0]))) $('err').textContent = 'QR tidak terbaca, coba foto ulang.'; };
+  kamera('').then(video => {
+    const ulang = async () => {
+      if (!video.isConnected || !$('dlg').open) return;
+      if (video.readyState > 1 && await baca(video).catch(() => null)) return;
+      setTimeout(ulang, 400);
+    };
+    ulang();
+  });
+}
+
+function bukaKameraMedia() {
+  let rekam;
+  kamera('<button type="button" id="jepret">📸 Jepret</button><button type="button" id="rekam">⏺️ Rekam</button>').then(video => {
+    const selesai = file => {
+      tangkapan = file;
+      kotor = true;
+      $('err').textContent = 'Siap diunggah: ' + file.name;
+    };
+    $('jepret').onclick = () => {
+      const c = document.createElement('canvas');
+      c.width = video.videoWidth;
+      c.height = video.videoHeight;
+      c.getContext('2d').drawImage(video, 0, 0);
+      c.toBlob(b => selesai(new File([b], `foto-${Date.now()}.jpg`, { type: 'image/jpeg' })), 'image/jpeg', 0.9);
+    };
+    $('rekam').onclick = () => {
+      if (rekam && rekam.state === 'recording') return rekam.stop();
+      const potongan = [];
+      rekam = new MediaRecorder(aliran, { videoBitsPerSecond: 1e6 });
+      rekam.ondataavailable = e => potongan.push(e.data);
+      rekam.onstop = () => {
+        const tipe = rekam.mimeType.split(';')[0];
+        selesai(new File(potongan, `video-${Date.now()}.${tipe.split('/')[1]}`, { type: tipe }));
+        if ($('rekam')) $('rekam').textContent = '⏺️ Rekam';
+      };
+      rekam.start();
+      $('rekam').textContent = '⏹️ Berhenti';
+      const ini = rekam;
+      setTimeout(() => { if (ini.state === 'recording') ini.stop(); }, 30000);
+    };
+  });
 }
 
 function kalender(p, j) {
@@ -504,11 +608,21 @@ async function siapkan(file) {
 
 function formMedia() {
   const pilihan = [['umum', 'Umum'], ...data.Batch.map(b => ['batch:' + b.id, b.kode]), ...data.Ekor.map(x => ['ekor:' + x.id, label(x)])];
-  tampil('<h2>Tambah foto/video</h2>' + input(['terkait', 'Untuk', pilihan]) + '<label>File<input name="file" type="file" accept="image/*,video/*"><small>Video maksimal 8 MB</small></label><div class="aksi"><button class="utama">Unggah</button><button type="button" data-tutup>Batal</button></div>');
-  $('form').onchange = null;
+  tangkapan = null;
+  const album = [...new Set(['Ternak', 'Kandang', 'Telur', 'Pakan', 'Umum', ...data.Media.map(m => pecah(m.terkait)[0])])];
+  pilihan.push(...data.Barang.map(b => ['barang:' + b.id, 'Pakan ' + b.nama]), ...data.ProduksiTelur.filter(l => l.sisa > 0).map(l => ['lot:' + l.id, 'Telur ' + l.kode]));
+  tampil('<h2>Tambah foto/video</h2>' + input(['album', 'Album', [...album, ['__lain', 'Album baru…']]]) + input(['terkait', 'Untuk', pilihan]) + '<div id="kamera"><button type="button" id="buka">📷 Gunakan kamera</button></div>' + '<label>File<input name="file" type="file" accept="image/*,video/*"><small>Atau pilih file. Video maksimal 8 MB, rekaman 30 detik tanpa suara</small></label><div class="aksi"><button class="utama">Unggah</button><button type="button" data-tutup>Batal</button></div>');
+  $('buka').onclick = bukaKameraMedia;
+  $('form').onchange = e => {
+    const x = $('form').querySelector(`[data-lain="${e.target.name}"]`);
+    if (x) x.hidden = e.target.value !== '__lain';
+    if (e.target.name === 'file') tangkapan = null;
+  };
   $('form').onsubmit = async e => {
     e.preventDefault();
-    const asli = $('form').elements.file.files[0];
+    const asli = tangkapan || $('form').elements.file.files[0];
+    const el = $('form').elements;
+    const nmAlbum = (el.album.value === '__lain' ? el.album_lain.value.replace(/\|/g, '').trim() : el.album.value) || 'Umum';
     if (!asli) { $('err').textContent = 'Pilih file dulu.'; return; }
     e.submitter.disabled = true;
     $('err').textContent = 'Mengunggah…';
@@ -516,7 +630,7 @@ function formMedia() {
       const file = await siapkan(asli);
       if (file.size > 8e6) throw new Error('Ukuran file maksimal 8 MB.');
       const url = await new Promise(ok => { const b = new FileReader(); b.onload = () => ok(b.result); b.readAsDataURL(file); });
-      await kirim('media', { terkait: $('form').elements.terkait.value, nama: asli.name, mime: file.type, data: url.split(',')[1] });
+      await kirim('media', { terkait: nmAlbum + '|' + el.terkait.value, nama: asli.name, mime: file.type, data: url.split(',')[1] });
       $('dlg').close();
       render();
     } catch (err) {
@@ -563,15 +677,17 @@ function input([n, l, t, ket]) {
 }
 
 function tampil(html) {
+  matikan();
   $('form').innerHTML = html + '<p id="err" role="alert"></p>';
   $('form').onsubmit = e => e.preventDefault();
-  $('form').querySelectorAll('[data-tutup]').forEach(b => b.onclick = () => $('dlg').close());
-  if (!$('dlg').open) $('dlg').showModal();
+  $('form').querySelectorAll('[data-tutup]').forEach(b => b.onclick = cobaTutup);
+  $('form').oninput = () => { kotor = true; };
+  if (!$('dlg').open) { kotor = false; history.pushState({ menu, dlg: true }, ''); $('dlg').showModal(); }
 }
 
 function buka(k, id) {
   if (k === 'riwayat') return riwayat(id);
-  if (k === 'laporan' || k === 'periode') { if (id) periode = id; menu = 'Laporan'; history.replaceState(null, '', '#Laporan'); return render(); }
+  if (k === 'laporan' || k === 'periode') { if (id) periode = id; return menu === 'Laporan' ? render() : pindah('Laporan'); }
   if (k === 'csv') return unduhCsv();
   if (k === 'cadang') return unduh(`yelena-cadangan-${hariIni()}.json`, JSON.stringify(data), 'application/json');
   if (k === 'impor') return formImpor();
@@ -657,7 +773,7 @@ function render() {
     e.setAttribute('aria-hidden', 'true');
     b.append(e, n);
     if (n === menu) b.setAttribute('aria-current', 'page');
-    b.onclick = () => { menu = n; history.replaceState(null, '', '#' + n); render(); };
+    b.onclick = () => pindah(n);
     return b;
   }));
 }
@@ -665,6 +781,37 @@ function render() {
 $('akun').onclick = () => {
   tampil(`<h2>Akun</h2>${card(data.nama, `${data.email} · ${data.role}`)}<div class="aksi" style="margin-top:12px"><button type="button" id="keluar">Keluar</button><button type="button" data-tutup>Tutup</button></div>`);
   $('keluar').onclick = () => { google.accounts.id.disableAutoSelect(); location.reload(); };
+};
+
+function cobaTutup() {
+  if (!kotor || confirm('Isian belum disimpan. Tutup formulir?')) { kotor = false; $('dlg').close(); }
+}
+
+function pindah(m) {
+  if (m === menu) return;
+  menu = m;
+  history.pushState({ menu }, '', '#' + m);
+  render();
+  scrollTo(0, 0);
+}
+
+history.replaceState({ menu }, '', dariQr ? '#Ternak' : location.hash);
+$('dlg').addEventListener('cancel', e => { e.preventDefault(); cobaTutup(); });
+$('dlg').addEventListener('close', () => { if ($('dlg').open) return; matikan(); if (history.state && history.state.dlg) history.back(); });
+addEventListener('popstate', e => {
+  if ($('dlg').open) {
+    if (kotor && !confirm('Isian belum disimpan. Tutup formulir?')) return history.pushState({ menu, dlg: true }, '');
+    kotor = false;
+    return $('dlg').close();
+  }
+  menu = (e.state && e.state.menu) || 'Beranda';
+  if (data) render();
+});
+$('page').onchange = e => {
+  if (!e.target.dataset.rentang || !e.target.value) return;
+  if (e.target.dataset.rentang === 'dari') dari = e.target.value; else sampai = e.target.value;
+  if (hariRentang() > 1830) dari = new Date(Date.parse(sampai) - 1829 * 864e5).toISOString().slice(0, 10);
+  render();
 };
 
 // Login di HP bisa butuh tombol lagi setelah sesi 1 jam habis
