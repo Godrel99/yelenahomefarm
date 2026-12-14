@@ -126,7 +126,27 @@ function start() {
   google.accounts.id.prompt();
 }
 
+const f = n => Number(n).toLocaleString('id-ID');
+const ANGKA = ['jumlah', 'harga', 'total', 'kapasitas', 'minimum', 'stok_minimum', 'lama_tetas', 'stop_balik', 'rusak', 'menetas', 'infertil', 'gagal'];
+const BARU = ['__baru', 'Lainnya…'];
+// Daftar pilihan: bawaan ditambah isian yang pernah dipakai
+const pil = (dasar, tab, kol, ambil = x => x[kol]) => [...new Set([...dasar, ...data[tab].map(ambil).filter(Boolean).map(String)]), BARU];
+
+// Ganti "Lainnya" dengan isiannya dan hapus titik ribuan sebelum dikirim
+function rapikan(d) {
+  Object.keys(d).forEach(k => {
+    if (d[k] === '__baru') {
+      d[k] = String(d[k + '_lain'] || '').trim();
+      if (!d[k]) throw new Error('Isi dulu kotak Lainnya.');
+      if (k === 'tipe' && d.tab !== 'Kandang' && d[k] !== 'Customer' && !d[k].startsWith('Supplier')) d[k] = 'Supplier ' + d[k];
+    }
+    if (ANGKA.includes(k) && typeof d[k] === 'string') d[k] = d[k].replace(/\./g, '');
+  });
+  if (d.lot) d.lot.forEach(x => { x.jumlah = String(x.jumlah).replace(/\./g, ''); });
+}
+
 async function kirim(aksi, d) {
+  if (d) rapikan(d);
   const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ token, aksi, d }) });
   const out = await res.json();
   if (!out.ok) {
@@ -175,24 +195,24 @@ function halaman() {
   if (menu === 'Beranda') {
     const populasi = data.Batch.reduce((n, b) => n + b.sisa, ekor.length);
     const telur = data.ProduksiTelur.filter(t => t.tanggal === hariIni()).reduce((n, t) => n + Number(t.jumlah), 0);
-    return `<div class="aksi">${tombol('laporan', '📊 Laporan')}${tombol('pindai', '📷 Pindai QR')}</div>` + card('Populasi', 'semua unggas', `<strong>${populasi}</strong>`) + card('Telur hari ini', 'butir', `<strong>${telur}</strong>`) + kas() + pengingat() + '<h2>Penetasan</h2>' + tetas + '<h2>Stok pakan</h2>' + stokPakan();
+    return `<div class="aksi">${tombol('laporan', '📊 Laporan')}${tombol('pindai', '📷 Pindai QR')}</div>` + card('Populasi', 'semua unggas', `<strong>${f(populasi)}</strong>`) + card('Telur hari ini', 'butir', `<strong>${f(telur)}</strong>`) + kas() + pengingat() + '<h2>Penetasan</h2>' + tetas + '<h2>Stok pakan</h2>' + stokPakan();
   }
   if (menu === 'Ternak') {
     return `<div class="aksi">${tombol('batch', '+ Batch')}${tombol('ekor', '+ Ekor')}${tombol('kejadian', '+ Kejadian')}</div><h2>Batch</h2>` +
-      (data.Batch.map(b => card(b.kode, `${jenis(b.id_jenis).nama} · ${b.tanggal} ${b.kandang} ${asalOrtu(lotDari(b.id_lot))}`, `${b.sisa} ekor<br>` + tombolData('ubah', 'Batch:' + b.id, 'Ubah') + tombolData('qr', 'batch:' + b.id, 'QR'))).join('') || card('Belum ada batch', 'Ketuk + Batch')) +
+      (data.Batch.map(b => card(b.kode, `${jenis(b.id_jenis).nama} · ${b.tanggal} ${b.kandang} ${asalOrtu(lotDari(b.id_lot))}`, `${f(b.sisa)} ekor<br>` + tombolData('duplikat', 'Batch:' + b.id, 'Duplikat') + tombolData('ubah', 'Batch:' + b.id, 'Ubah') + tombolData('qr', 'batch:' + b.id, 'QR'))).join('') || card('Belum ada batch', 'Ketuk + Batch')) +
       '<h2>Kesehatan</h2>' + (data.Ekor.filter(kasus).map(x => card(x.kode, kasus(x), `<button type="button" data-f="riwayat" data-id="${esc(x.id)}">Riwayat</button>`)).join('') || card('Tidak ada kasus sakit', 'Catat lewat + Kejadian')) +
-      '<h2>Per ekor</h2>' + (data.Ekor.map(x => card(x.nama ? `${x.kode} ${x.nama}` : x.kode, `${jenis(x.id_jenis).nama} · ${x.kelamin}`, (NAMA[x.status] || esc(x.status)) + '<br>' + tombolData('ubah', 'Ekor:' + x.id, 'Ubah') + tombolData('qr', 'ekor:' + x.id, 'QR'))).join('') || card('Belum ada data per ekor', 'Ketuk + Ekor'));
+      '<h2>Per ekor</h2>' + (data.Ekor.map(x => card(x.nama ? `${x.kode} ${x.nama}` : x.kode, `${jenis(x.id_jenis).nama} · ${x.kelamin}`, (NAMA[x.status] || esc(x.status)) + '<br>' + tombolData('ubah', 'Ekor:' + x.id, 'Ubah') + tombolData('duplikat', 'Ekor:' + x.id, 'Duplikat') + tombolData('qr', 'ekor:' + x.id, 'QR'))).join('') || card('Belum ada data per ekor', 'Ketuk + Ekor'));
   }
   if (menu === 'Telur') {
     const lots = stok().map(l => {
       const umur = selisih(l.tanggal, hariIni());
-      return card(`${l.kode || l.tanggal} · ${jenis(l.id_jenis).nama}`, `${asalOrtu(l)} · untuk ${l.tujuan}${l.kelas ? ' · ' + l.kelas : ''} · disimpan ${umur} hari${l.tujuan === 'tetas' && umur > 7 ? ', segera tetaskan' : ''}`, `${l.sisa} butir<br>` + tombolData('qr', 'lot:' + l.id, 'QR') + tombolHapus('ProduksiTelur', l.id));
+      return card(`${l.kode || l.tanggal} · ${jenis(l.id_jenis).nama}`, `${asalOrtu(l)} · untuk ${l.tujuan}${l.kelas ? ' · ' + l.kelas : ''} · disimpan ${umur} hari${l.tujuan === 'tetas' && umur > 7 ? ', segera tetaskan' : ''}`, `${f(l.sisa)} butir<br>` + tombolData('qr', 'lot:' + l.id, 'QR') + tombolHapus('ProduksiTelur', l.id));
     }).join('') || card('Belum ada telur tersimpan', 'Ketuk + Ambil telur');
     const induk = data.Ekor.map(x => {
       const l = data.ProduksiTelur.filter(t => t.id_induk === x.id);
       const eram = data.Penetasan.filter(p => p.id_pengeram === x.id).map(p => p.tanggal_masuk).sort().pop();
       if (!l.length && !eram) return '';
-      const info = [l.length ? `mulai bertelur ${l.map(t => t.tanggal).sort()[0]}, total ${l.reduce((n, t) => n + Number(t.jumlah), 0)} butir` : '', eram ? `terakhir mengeram ${eram}` : ''].filter(Boolean).join(' · ');
+      const info = [l.length ? `mulai bertelur ${l.map(t => t.tanggal).sort()[0]}, total ${f(l.reduce((n, t) => n + Number(t.jumlah), 0))} butir` : '', eram ? `terakhir mengeram ${eram}` : ''].filter(Boolean).join(' · ');
       return card(label(x), info);
     }).join('');
     return `<div class="aksi">${tombol('telur', '+ Ambil telur')}${tombol('tetas', '+ Tetaskan')}${tombol('pakai', 'Keluarkan')}</div><h2>Telur tersimpan</h2>${lots}<h2>Sedang ditetaskan</h2>${tetas}` + (induk ? `<h2>Catatan induk</h2>${induk}` : '');
@@ -207,11 +227,11 @@ const nama = id => label(data.Ekor.find(x => x.id === id));
 const lotDari = id => data.ProduksiTelur.find(l => l.id === id);
 const asalOrtu = l => l ? `${l.kode} · Jago: ${nama(l.id_jago)} · Induk: ${nama(l.id_induk)}` : '';
 const stok = () => data.ProduksiTelur.filter(l => l.sisa > 0);
-const infoLot = l => `${l.kode || l.tanggal}: ${jenis(l.id_jenis).nama}, sisa ${l.sisa} (${nama(l.id_induk)})`;
+const infoLot = l => `${l.kode || l.tanggal}: ${jenis(l.id_jenis).nama}, sisa ${f(l.sisa)} (${nama(l.id_induk)})`;
 const ortu = kelamin => [['', 'Tidak diketahui'], ...data.Ekor.filter(x => ada(x) && x.kelamin === kelamin).map(x => [x.id, label(x)]), ['__lain', 'Daftarkan baru…']];
 
 const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID');
-const stokPakan = () => data.Barang.map(b => card(b.nama, b.stok <= b.stok_minimum ? 'Stok menipis' : 'Stok cukup', `${b.stok} ${esc(b.satuan)}<br>` + tombolData('qr', 'barang:' + b.id, 'QR'))).join('') || card('Belum ada pakan', 'Catat lewat + Beli pakan');
+const stokPakan = () => data.Barang.map(b => card(b.nama, b.stok <= b.stok_minimum ? 'Stok menipis' : 'Stok cukup', `${f(b.stok)} ${esc(b.satuan)}<br>` + tombolData('qr', 'barang:' + b.id, 'QR'))).join('') || card('Belum ada pakan', 'Catat lewat + Beli pakan');
 
 function kas() {
   const bulan = hariIni().slice(0, 7);
@@ -227,7 +247,7 @@ function transaksi() {
   const daftar = data.Transaksi.slice(-30).reverse().map(t => {
     const d = data.RincianTransaksi.find(x => x.id_transaksi === t.id) || {};
     const k = data.Kontak.find(x => x.id === t.id_kontak);
-    return card(`${{ jual: 'Jual', beli: 'Beli', biaya: 'Biaya' }[t.tipe]}: ${d.id_item}`, `${t.tanggal} · ${d.jumlah} × ${rp(d.harga)}${k ? ' · ' + k.nama : ''} · ${t.status_pesanan} · ${t.status_bayar}`,
+    return card(`${{ jual: 'Jual', beli: 'Beli', biaya: 'Biaya' }[t.tipe]}: ${d.id_item}`, `${t.tanggal} · ${f(d.jumlah)} × ${rp(d.harga)}${k ? ' · ' + k.nama : ''} · ${t.status_pesanan} · ${t.status_bayar}`,
       `<strong>${rp(t.total)}</strong>` + (t.status_pesanan !== 'Selesai' || t.status_bayar !== 'Lunas' ? `<br><button type="button" data-f="status" data-id="${esc(t.id)}">Ubah status</button>` : '') + '<br>' + tombolHapus('Transaksi', t.id) + tombolData('nota', t.id, t.tipe !== 'jual' ? '🖨️ Bukti' : t.status_bayar === 'Lunas' ? '🖨️ Nota' : '🖨️ Faktur'));
   }).join('') || card('Belum ada transaksi', 'Ketuk tombol di atas');
   return `<div class="aksi">${tombol('jual', '+ Jual')}${tombol('belipakan', '+ Beli pakan')}${tombol('beliunggas', '+ Beli unggas/telur')}${tombol('biaya', '+ Biaya')}${tombol('pakaipakan', 'Pakai pakan')}${tombol('pindai', '📷 Pindai nota')}</div>${kas()}<h2>Stok pakan</h2>${stokPakan()}<h2>Riwayat</h2>${daftar}`;
@@ -245,16 +265,16 @@ function isianUsaha(k) {
   const bayar = ['bayar', 'Pembayaran', ['Lunas', 'Belum lunas']];
   const pesanan = ['pesanan', 'Status pesanan', ['Selesai', 'Dipesan', 'Dikirim']];
   const uang = l => ['harga', l + unit('Rp'), 'number'];
-  const pakan = data.Barang.filter(b => String(b.aktif).toUpperCase() === 'TRUE').map(b => [b.id, `${b.nama}, stok ${b.stok} ${b.satuan}`]);
-  const jual = [...stok().map(l => ['lot:' + l.id, 'Telur ' + infoLot(l)]), ...data.Barang.filter(b => b.stok > 0).map(b => ['pakan:' + b.id, `Pakan ${b.nama}, stok ${b.stok} ${b.satuan}`]), ...data.Batch.filter(b => b.sisa > 0).map(b => ['batch:' + b.id, `Batch ${b.kode} (${b.sisa} ekor)`]), ...data.Ekor.filter(ada).map(x => ['ekor:' + x.id, label(x)])];
+  const pakan = data.Barang.filter(b => String(b.aktif).toUpperCase() === 'TRUE').map(b => [b.id, `${b.nama}, stok ${f(b.stok)} ${b.satuan}`]);
+  const jual = [...stok().map(l => ['lot:' + l.id, 'Telur ' + infoLot(l)]), ...data.Barang.filter(b => b.stok > 0).map(b => ['pakan:' + b.id, `Pakan ${b.nama}, stok ${f(b.stok)} ${b.satuan}`]), ...data.Batch.filter(b => b.sisa > 0).map(b => ['batch:' + b.id, `Batch ${b.kode} (${f(b.sisa)} ekor)`]), ...data.Ekor.filter(ada).map(x => ['ekor:' + x.id, label(x)])];
   return {
     jual: ['Jual', [tgl, ['item', 'Yang dijual', jual], ['jumlah', 'Jumlah', 'number', 'Per ekor terdaftar selalu 1'], uang('Harga satuan'), ...orang, pesanan, bayar]],
-    belipakan: ['Beli pakan', [tgl, ['id_barang', 'Bahan pakan', [...pakan, ['__lain', 'Pakan baru…']]], ['satuan', 'Satuan (untuk pakan baru)', ['bungkus', 'kg', 'karung', 'liter']], ['minimum', 'Batas stok menipis (untuk pakan baru)', 'number'], ['total', 'Total bayar' + unit('Rp'), 'number'], ['jumlah', 'Jumlah', 'number', 'Opsional. Kosongkan jika tidak ditimbang, dihitung 1 bungkus'], ...orang, bayar]],
+    belipakan: ['Beli pakan', [tgl, ['id_barang', 'Bahan pakan', [...pakan, ['__lain', 'Pakan baru…']]], ['satuan', 'Satuan (untuk pakan baru)', pil(['bungkus', 'kg', 'karung', 'liter'], 'Barang', 'satuan')], ['minimum', 'Batas stok menipis (untuk pakan baru)', 'number'], ['total', 'Total bayar' + unit('Rp'), 'number'], ['jumlah', 'Jumlah', 'number', 'Opsional. Kosongkan jika tidak ditimbang, dihitung 1 bungkus'], ...orang, bayar]],
     beliunggas: ['Beli unggas atau telur', [tgl, ['apa', 'Yang dibeli', ['Unggas', 'Telur']], ['id_jenis', 'Jenis', [...data.JenisUnggas.map(j => [j.id, j.nama]), LAIN]], ['jumlah', 'Jumlah' + unit('ekor atau butir'), 'number'], uang('Harga satuan'), ...orang, bayar]],
     biaya: ['Biaya lain', [tgl, ['uraian', 'Uraian', 'text', 'Misalnya, listrik mesin tetas'], uang('Nominal'), bayar]],
     pakaipakan: ['Pakai pakan', [tgl, ['id_barang', 'Bahan pakan', pakan], ['jumlah', 'Jumlah', 'number', 'Kosongkan jika stoknya habis terpakai']]],
     status: ['Ubah status', [pesanan, bayar, ['tanggal', 'Tanggal bayar', 'date']]],
-    kontak: ['Kontak baru', [['nama', 'Nama', 'text'], ['tipe', 'Tipe', TIPE], ['nomor_hp', 'Nomor HP', 'tel'], ['alamat', 'Alamat', 'area'], ['link_maps', 'Link Google Maps', 'url']]]
+    kontak: ['Kontak baru', [['nama', 'Nama', 'text'], ['tipe', 'Tipe', pil(TIPE, 'Kontak', 'tipe', x => TIPE_LAMA[x.tipe] || x.tipe)], ['nomor_hp', 'Nomor HP', 'tel'], ['alamat', 'Alamat', 'area'], ['link_maps', 'Link Google Maps', 'url']]]
   }[k];
 }
 
@@ -274,12 +294,12 @@ const kontakIsian = tipe => [['nama', 'Nama', 'text'], ['tipe', 'Tipe', tipe], [
 // Data master: judul, tab, isian
 const MASTER = {
   JenisUnggas: ['🐔 Jenis unggas', 'JenisUnggas', [['nama', 'Nama jenis', 'text'], ['asal_ras', 'Asal atau galur', 'text'], ['bobot', 'Bobot dewasa (kg)', 'text'], ['lama_tetas', 'Lama tetas (hari)', 'number'], ['stop_balik', 'Berhenti dibalik (hari ke-)', 'number'], CTT]],
-  Barang: ['🌽 Pakan dan bahan', 'Barang', [['nama', 'Nama pakan', 'text'], ['bentuk', 'Bentuk', ['', 'Butiran', 'Biji', 'Crumble', 'Pelet', 'Tepung', 'Hijauan', 'Cair']], ['satuan', 'Satuan', ['kg', 'bungkus', 'karung', 'liter']], ['harga', 'Harga acuan per satuan (Rp)', 'number'], ['protein', 'Protein (%)', 'text'], ['stok_minimum', 'Batas stok menipis', 'number'], CTT]],
-  Kandang: ['🏠 Kandang', 'Kandang', [['nama', 'Nama kandang', 'text', 'Misalnya, Brooding E'], ['tipe', 'Tipe', ['Brooding', 'Box', 'Umbaran', 'Karantina', 'Lainnya']], ['bahan', 'Bahan', 'text'], ['ukuran', 'Ukuran (p × l × t)', 'text'], ['kapasitas', 'Kapasitas (ekor)', 'number'], ['lokasi', 'Lokasi', 'text'], CTT]],
-  Mesin: ['🌡️ Mesin tetas', 'Mesin', [['nama', 'Nama mesin', 'text'], ['merek', 'Merek', 'text'], ['kapasitas', 'Kapasitas (butir)', 'number'], ['balik', 'Pembalik telur', ['Manual', 'Semiotomatis', 'Otomatis']], CTT]],
+  Barang: ['🌽 Pakan dan bahan', 'Barang', [['nama', 'Nama pakan', 'text'], ['bentuk', 'Bentuk', () => pil(['', 'Butiran', 'Biji', 'Crumble', 'Pelet', 'Tepung', 'Hijauan', 'Cair'], 'Barang', 'bentuk')], ['satuan', 'Satuan', () => pil(['kg', 'bungkus', 'karung', 'liter'], 'Barang', 'satuan')], ['harga', 'Harga acuan per satuan (Rp)', 'number'], ['protein', 'Protein (%)', 'text'], ['stok_minimum', 'Batas stok menipis', 'number'], CTT]],
+  Kandang: ['🏠 Kandang', 'Kandang', [['nama', 'Nama kandang', 'text', 'Misalnya, Brooding E'], ['tipe', 'Tipe', () => pil(['Brooding', 'Box', 'Umbaran', 'Karantina'], 'Kandang', 'tipe')], ['bahan', 'Bahan', 'text'], ['ukuran', 'Ukuran (p × l × t)', 'text'], ['kapasitas', 'Kapasitas (ekor)', 'number'], ['lokasi', 'Lokasi', 'text'], CTT]],
+  Mesin: ['🌡️ Mesin tetas', 'Mesin', [['nama', 'Nama mesin', 'text'], ['merek', 'Merek', 'text'], ['kapasitas', 'Kapasitas (butir)', 'number'], ['balik', 'Pembalik telur', () => pil(['Manual', 'Semiotomatis', 'Otomatis'], 'Mesin', 'balik')], CTT]],
   JenisTelur: ['🥚 Jenis telur', 'JenisTelur', [['nama', 'Nama', 'text', 'Misalnya, Omega atau Grade A'], ['warna', 'Warna cangkang', 'text'], ['bobot', 'Bobot (gram)', 'text'], ['harga', 'Harga jual acuan (Rp)', 'number'], CTT]],
   Customer: ['🧑 Customer', 'Kontak', kontakIsian(['Customer'])],
-  Supplier: ['🚚 Supplier', 'Kontak', kontakIsian(['Supplier pakan', 'Supplier ternak'])]
+  Supplier: ['🚚 Supplier', 'Kontak', kontakIsian(() => pil(['Supplier pakan', 'Supplier ternak'], 'Kontak', 'tipe', x => String(x.tipe).startsWith('Supplier') ? x.tipe : ''))]
 };
 const ISIAN_UBAH = {
   Ekor: [['nama', 'Nama panggilan', 'text'], ['kelamin', 'Kelamin', ['Betina', 'Jantan', 'Belum tahu']]],
@@ -290,12 +310,35 @@ const YA = ['aktif', 'Status', [['TRUE', 'Aktif'], ['FALSE', 'Nonaktif']]];
 function halamanData(kunciData) {
   const [, tab, isianData] = MASTER[kunciData];
   const daftar = data[tab].filter(x => tab !== 'Kontak' || String(TIPE_LAMA[x.tipe] || x.tipe).startsWith(kunciData)).map(x => {
-    const rinci = isianData.filter(([n]) => n !== 'nama' && n !== 'link_maps' && x[n] !== '' && x[n] !== undefined).map(([n, l]) => `${l.replace(/ \(.*\)/, '')}: ${x[n]}`).join(' · ');
+    const rinci = isianData.filter(([n]) => n !== 'nama' && n !== 'link_maps' && x[n] !== '' && x[n] !== undefined).map(([n, l]) => `${l.replace(/ \(.*\)/, '')}: ${ANGKA.includes(n) ? f(x[n]) : x[n]}`).join(' · ');
     const hp = String(x.nomor_hp || '').replace(/\D/g, '').replace(/^0/, '62');
     const link = (hp ? `<a href="https://wa.me/${hp}" target="_blank" rel="noopener">WhatsApp</a> ` : '') + (/^https?:/.test(x.link_maps) ? `<a href="${esc(x.link_maps)}" target="_blank" rel="noopener">Maps</a> ` : '');
-    return card(x.nama + (nyala(x) ? '' : ' (nonaktif)'), rinci, link + tombolData('ubah', `${tab}:${x.id}`, 'Ubah'));
+    return card(x.nama + (nyala(x) ? '' : ' (nonaktif)'), rinci, link + tombolData('ubah', `${tab}:${x.id}`, 'Ubah') + tombolData('duplikat', `${tab}:${x.id}`, 'Duplikat'));
   }).join('') || card('Belum ada data', 'Ketuk + Tambah');
   return `<div class="aksi">${tombolData('tambah', kunciData, '+ Tambah')}</div>${daftar}`;
+}
+
+// Salin data yang mirip, tinggal ubah seperlunya
+function duplikat(ref) {
+  const [tab, id] = ref.split(':');
+  const row = data[tab].find(x => x.id === id);
+  const nama = v => /\d+$/.test(v) ? v.replace(/\d+$/, n => Number(n) + 1) : v ? v + ' 2' : '';
+  const isi = { ...row, nama: nama(row.nama || '') };
+  if (tab === 'Batch' || tab === 'Ekor') {
+    buka(tab.toLowerCase());
+    Object.assign(isi, { id_batch: '', jumlah: row.jumlah_awal, asal: String(row.asal || '').split(' - ')[0], asal_ket: String(row.asal || '').split(' - ')[1] || '', tanggal_lahir: row.tanggal_lahir });
+    delete isi.id;
+    if (String(row.asal).startsWith('Tetas ')) isi.asal = 'Menetas sendiri';
+  } else {
+    const kunciData = tab !== 'Kontak' ? tab : String(TIPE_LAMA[row.tipe] || row.tipe).startsWith('Customer') ? 'Customer' : 'Supplier';
+    formTambah(kunciData);
+    if (tab === 'Kontak') isi.tipe = TIPE_LAMA[row.tipe] || row.tipe;
+  }
+  [...$('form').elements].forEach(el => {
+    const v = isi[el.name];
+    if (el.name && v !== undefined && v !== '') el.value = ANGKA.includes(el.name) ? f(v) : v;
+  });
+  kotor = true;
 }
 
 function formTambah(kunciData) {
@@ -341,11 +384,11 @@ function formUbah(ref) {
   const [tab, id] = ref.split(':');
   const row = data[tab].find(x => x.id === id);
   const m = Object.values(MASTER).find(x => x[1] === tab);
-  const isianData = m ? [...(tab === 'Kontak' ? kontakIsian(TIPE) : m[2]), YA] : ISIAN_UBAH[tab];
+  const isianData = m ? [...(tab === 'Kontak' ? kontakIsian(() => pil(TIPE, 'Kontak', 'tipe', x => TIPE_LAMA[x.tipe] || x.tipe)) : m[2]), YA] : ISIAN_UBAH[tab];
   tampil('<h2>Ubah data</h2>' + isianData.map(input).join('') + '<div class="aksi"><button class="utama">Simpan</button><button type="button" data-tutup>Batal</button>' + (data.owner ? '<button type="button" id="buang">Hapus</button>' : '') + '</div>');
   $('form').onchange = null;
   if ($('buang')) $('buang').onclick = () => formHapus(ref);
-  isianData.forEach(([n]) => { $('form').elements[n].value = n === 'aktif' ? String(row[n]).toUpperCase() : n === 'tipe' && tab === 'Kontak' ? TIPE_LAMA[row[n]] || row[n] : row[n] ?? ''; });
+  isianData.forEach(([n]) => { $('form').elements[n].value = n === 'aktif' ? String(row[n]).toUpperCase() : n === 'tipe' && tab === 'Kontak' ? TIPE_LAMA[row[n]] || row[n] : ANGKA.includes(n) && row[n] !== '' ? f(row[n]) : row[n] ?? ''; });
   simpanForm('ubah', () => ({ ...Object.fromEntries(new FormData($('form'))), tab, id }));
 }
 
@@ -425,12 +468,12 @@ function grafik(judul, baris, i, format) {
 
 function laporan() {
   const baris = rekap();
-  const angkaSaja = n => n;
+  const angkaSaja = f;
   return `<div class="aksi">${Object.keys(BANYAK).map(p => `<button type="button" data-f="periode" data-id="${p}" ${p === periode ? 'class="utama" aria-pressed="true"' : ''}>${p}</button>`).join('')}${tombol('cetak', '🖨️ Cetak')}</div>` +
     '<div class="aksi" style="margin-top:8px">' + ['Batang', 'Area'].map(m => `<button type="button" data-f="model" data-id="${m}" ${m === model ? 'class="utama" aria-pressed="true"' : ''}>${m === 'Batang' ? '📊' : '📈'} ${m}</button>`).join('') + '</div>' +
     (periode === 'Kustom' ? `<label>Dari tanggal<input type="date" data-rentang="dari" value="${dari}"></label><label>Sampai tanggal<input type="date" data-rentang="sampai" value="${sampai}"></label>` : '') +
     grafik('Telur (butir)', baris, 0, angkaSaja) + grafik('Pemasukan', baris, 3, rp) + grafik('Pengeluaran', baris, 4, rp) +
-    `<h2>Tabel</h2><div class="geser"><table><tr>${KOLOM.map(k => `<th>${k}</th>`).join('')}</tr>${baris.map(([k, v]) => `<tr><td>${k}</td>${v.map((n, i) => `<td>${i > 2 ? rp(n) : n}</td>`).join('')}</tr>`).join('')}</table></div><div class="aksi">${tombol('csv', '📤 Ekspor CSV')}${tombol('cetak', '🖨️ Cetak')}</div>`;
+    `<h2>Tabel</h2><div class="geser"><table><tr>${KOLOM.map(k => `<th>${k}</th>`).join('')}</tr>${baris.map(([k, v]) => `<tr><td>${k}</td>${v.map((n, i) => `<td>${i > 2 ? rp(n) : f(n)}</td>`).join('')}</tr>`).join('')}</table></div><div class="aksi">${tombol('csv', '📤 Ekspor CSV')}${tombol('cetak', '🖨️ Cetak')}</div>`;
 }
 
 function unduh(namaFile, isi, tipe) {
@@ -523,7 +566,7 @@ function nota(id) {
   const k = data.Kontak.find(x => x.id === t.id_kontak);
   const qr = gambarQr('trx:' + id);
   cetak(`<h2>${t.tipe !== 'jual' ? 'Bukti' : t.status_bayar === 'Lunas' ? 'Nota' : 'Faktur'} ${esc(t.id.slice(1).toUpperCase())}</h2><p>Tanggal: ${esc(t.tanggal)}<br>${t.tipe === 'jual' ? 'Customer' : 'Supplier'}: ${esc(k ? `${k.nama} ${k.nomor_hp}` : '-')}<br>${esc(k ? k.alamat : '')}</p>` +
-    card(d.id_item, `${d.jumlah} × ${rp(d.harga)}`, rp(t.total)) + card('Total', t.status_bayar, `<strong>${rp(t.total)}</strong>`) + `<p><img src="${qr}" alt="Kode QR" width="110"></p><p>Terima kasih.</p>`);
+    card(d.id_item, `${f(d.jumlah)} × ${rp(d.harga)}`, rp(t.total)) + card('Total', t.status_bayar, `<strong>${rp(t.total)}</strong>`) + `<p><img src="${qr}" alt="Kode QR" width="110"></p><p>Terima kasih.</p>`);
 }
 
 const pecah = t => String(t).includes('|') ? String(t).split('|') : ['Umum', String(t)];
@@ -555,9 +598,9 @@ function detail(ref) {
   if (!x) return tampil('<h2>Data tidak ditemukan</h2><p>Mungkin sudah dihapus.</p><button type="button" data-tutup>Tutup</button>');
   const d = jenisRef === 'trx' ? data.RincianTransaksi.find(v => v.id_transaksi === id) || {} : {};
   const info = {
-    batch: () => `${jenis(x.id_jenis).nama} · ${x.sisa} ekor · ${x.kandang}`,
+    batch: () => `${jenis(x.id_jenis).nama} · ${f(x.sisa)} ekor · ${x.kandang}`,
     ekor: () => `${jenis(x.id_jenis).nama} · ${x.kelamin} · ${NAMA[x.status] || x.status}`,
-    barang: () => `Stok ${x.stok} ${x.satuan}`,
+    barang: () => `Stok ${f(x.stok)} ${x.satuan}`,
     lot: () => `${infoLot(x)} · ${x.tanggal}`,
     trx: () => `${x.tanggal} · ${d.id_item} · ${rp(x.total)} · ${x.status_bayar}`
   }[jenisRef]();
@@ -690,7 +733,7 @@ function formMedia() {
   $('buka').onclick = bukaKameraMedia;
   $('form').onchange = e => {
     const x = $('form').querySelector(`[data-lain="${e.target.name}"]`);
-    if (x) x.hidden = e.target.value !== '__lain';
+    if (x) x.hidden = !['__lain', '__baru'].includes(e.target.value);
     if (e.target.name === 'file') tangkapan = null;
   };
   $('form').onsubmit = async e => {
@@ -723,31 +766,33 @@ function isian(k, id) {
   const j = [...data.JenisUnggas.filter(x => String(x.aktif).toUpperCase() === 'TRUE').map(x => [x.id, x.nama]), LAIN];
   const kandang = [...new Set([...data.Kandang.filter(nyala).map(x => x.nama), ...data.Batch.map(x => x.kandang).filter(Boolean)]), LAIN];
   const mesin = [...data.Mesin.filter(nyala).map(x => x.nama), 'Induk'];
-  const b = data.Batch.filter(x => x.sisa > 0).map(x => [x.id, `${x.kode} (${x.sisa})`]);
+  const b = data.Batch.filter(x => x.sisa > 0).map(x => [x.id, `${x.kode} (${f(x.sisa)})`]);
   const target = [...b.map(([v, n]) => ['b:' + v, n]), ...data.Ekor.filter(ada).map(x => ['e:' + x.id, label(x)])];
   const tgl = ['tanggal', 'Tanggal', 'date'];
   const catatan = ['catatan', 'Catatan', 'area', 'Gejala, obat, dosis, atau hal lain'];
   const jk = ['id_jenis', 'Jenis', j];
   return {
-    batch: ['Batch baru', [jk, ['tanggal', 'Tanggal tetas atau masuk', 'date'], ['jumlah', 'Jumlah' + unit('ekor'), 'number'], ['asal', 'Sumber', ['Menetas sendiri', 'Beli', 'Pemberian']], ['asal_ket', 'Keterangan sumber', 'text', 'Opsional. Nama penjual atau pemberi'], ['kandang', 'Kandang', kandang]]],
+    batch: ['Batch baru', [jk, ['tanggal', 'Tanggal tetas atau masuk', 'date'], ['jumlah', 'Jumlah' + unit('ekor'), 'number'], ['asal', 'Sumber', pil(['Menetas sendiri', 'Beli', 'Pemberian'], 'Batch', 'asal', x => String(x.asal).startsWith('Tetas ') ? '' : String(x.asal).split(' - ')[0])], ['asal_ket', 'Keterangan sumber', 'text', 'Opsional. Nama penjual atau pemberi'], ['kandang', 'Kandang', kandang]]],
     ekor: ['Catat per ekor', [['id_batch', 'Ambil dari batch', [['', 'Tanpa batch'], ...b]], [...jk, 'Diabaikan jika diambil dari batch'], ['nama', 'Nama panggilan', 'text', 'Opsional. Misalnya, Bangkok A'], ['kelamin', 'Kelamin', ['Betina', 'Jantan', 'Belum tahu']], ['tanggal_lahir', 'Tanggal lahir', 'date', 'Opsional']]],
     kejadian: ['Kejadian', [['target', 'Batch atau ekor', target], ['tipe', 'Kejadian', [['sakit', 'Sakit'], ['mati', 'Mati'], ['sembelih', 'Disembelih'], ['jual', 'Dijual']]], ['jumlah', 'Jumlah' + unit('ekor'), 'number', 'Hanya untuk batch'], tgl, catatan]],
-    lanjut: ['Tindak lanjut', [['tipe', 'Tindakan atau hasil', [['perawatan:Isolasi', 'Isolasi'], ['perawatan:Pengobatan', 'Pengobatan'], ['perawatan:Pemantauan', 'Pemantauan'], ['sembuh', 'Sembuh'], ['mati', 'Mati'], ['sembelih', 'Disembelih'], ['jual', 'Dijual']]], tgl, catatan]],
+    lanjut: ['Tindak lanjut', [['tipe', 'Tindakan atau hasil', [['perawatan:Isolasi', 'Isolasi'], ['perawatan:Pengobatan', 'Pengobatan'], ['perawatan:Pemantauan', 'Pemantauan'], ['sembuh', 'Sembuh'], ['mati', 'Mati'], ['sembelih', 'Disembelih'], ['jual', 'Dijual'], BARU]], tgl, catatan]],
     telur: ['Ambil telur', [tgl, jk, ['id_jago', 'Jago', ortu('Jantan')], ['id_induk', 'Induk', ortu('Betina')], ['jumlah', 'Jumlah' + unit('butir'), 'number'], ['tujuan', 'Dipisahkan untuk', [['tetas', 'Tetas'], ['konsumsi', 'Konsumsi']]], ['kelas', 'Jenis telur', [['', 'Tidak ditentukan'], ...data.JenisTelur.filter(nyala).map(x => x.nama)]]]],
-    pakai: ['Keluarkan telur', [tgl, ['id_lot', 'Lot', stok().map(l => [l.id, infoLot(l)])], ['jumlah', 'Jumlah' + unit('butir'), 'number'], ['untuk', 'Untuk', ['Dikonsumsi', 'Dijual', 'Rusak']]]],
-    tetas: ['Tetaskan telur', [['metode', 'Metode', mesin], ['id_pengeram', 'Induk pengeram', ortu('Betina'), 'Diisi jika metodenya induk'], ['tanggal_masuk', 'Tanggal masuk', 'date'], ...stok().map(l => ['lot_' + l.id, esc(infoLot(l)), 'number', 'Jumlah butir yang dimasukkan. Kosongkan jika tidak'])]],
+    pakai: ['Keluarkan telur', [tgl, ['id_lot', 'Lot', stok().map(l => [l.id, infoLot(l)])], ['jumlah', 'Jumlah' + unit('butir'), 'number'], ['untuk', 'Untuk', pil(['Dikonsumsi', 'Dijual', 'Rusak'], 'MutasiStok', 'sumber', m => m.arah === 'keluar' && m.sumber !== 'Dipakai' ? m.sumber : '')]]],
+    tetas: ['Tetaskan telur', [['metode', 'Metode', pil(mesin, 'Penetasan', 'metode')], ['id_pengeram', 'Induk pengeram', ortu('Betina'), 'Diisi jika metodenya induk'], ['tanggal_masuk', 'Tanggal masuk', 'date'], ...stok().map(l => ['lot_' + l.id, esc(infoLot(l)), 'number', 'Jumlah butir yang dimasukkan. Kosongkan jika tidak'])]],
     hasil: ['Hasil tetas', [['tanggal', 'Tanggal menetas', 'date'], ['menetas', 'Menetas' + unit('butir'), 'number'], ['infertil', 'Infertil' + unit('butir'), 'number'], ['gagal', 'Gagal' + unit('butir'), 'number']]]
   }[k];
 }
 
 function input([n, l, t, ket]) {
+  if (typeof t === 'function') t = t();
+  const angka = t === 'number';
   let el;
   if (Array.isArray(t)) el = `<select name="${n}">${t.map(o => [].concat(o)).map(([v, x = v]) => `<option value="${esc(v)}">${esc(x)}</option>`).join('')}</select>`;
   else if (t === 'area') el = `<textarea name="${n}" rows="4"></textarea>`;
-  else el = `<input name="${n}" type="${t}" ${t === 'number' ? 'min="0" inputmode="numeric"' : ''} value="${t === 'date' && n !== 'tanggal_lahir' ? hariIni() : ''}">`;
+  else el = `<input name="${n}" type="${angka ? 'text' : t}" ${angka ? 'inputmode="numeric" data-angka' : ''} value="${t === 'date' && n !== 'tanggal_lahir' ? hariIni() : ''}">`;
   let lain = '';
-  if (Array.isArray(t) && t.some(o => o[0] === '__lain')) {
-    lain = `<div data-lain="${n}" hidden><label>Nama baru<input name="${n}_lain"></label>` + (n === 'id_jenis' ? '<label>Lama tetas <small>(hari)</small><input name="lama_tetas" type="number" value="21"></label>' : '') + '</div>';
+  if (Array.isArray(t) && t.some(o => o[0] === '__lain' || o[0] === '__baru')) {
+    lain = `<div data-lain="${n}" hidden><label>Isi pilihan baru<input name="${n}_lain"></label>` + (n === 'id_jenis' ? '<label>Lama tetas <small>(hari)</small><input name="lama_tetas" type="text" inputmode="numeric" data-angka value="21"></label>' : '') + '</div>';
   }
   return `<label>${l}${el}${ket ? `<small>${ket}</small>` : ''}</label>${lain}`;
 }
@@ -777,6 +822,7 @@ function buka(k, id) {
   if (k === 'massal') return formMassal();
   if (k === 'ubah') return formUbah(id);
   if (k === 'tambah') return formTambah(id);
+  if (k === 'duplikat') return duplikat(id);
   if (k === 'data') return pindah('Data/' + id);
   if (k === 'batal') return formBatal(id);
   if (k === 'hapus') return formHapus(id);
@@ -784,7 +830,7 @@ function buka(k, id) {
   tampil(`<h2>${judul}</h2>` + daftar.map(input).join('') + '<div class="aksi"><button class="utama">Simpan</button><button type="button" data-tutup>Batal</button></div>');
   $('form').onchange = e => {
     const x = $('form').querySelector(`[data-lain="${e.target.name}"]`);
-    if (x) x.hidden = e.target.value !== '__lain';
+    if (x) x.hidden = !['__lain', '__baru'].includes(e.target.value);
   };
   $('form').querySelectorAll('select').forEach(s => $('form').onchange({ target: s }));
   $('form').onsubmit = async e => {
@@ -794,6 +840,12 @@ function buka(k, id) {
     $('err').textContent = 'Menyimpan…';
     const d = { ...Object.fromEntries(new FormData($('form'))), id };
     let aksi = k;
+    if (k === 'lanjut') {
+      if (d.tipe === '__baru') d.tipe = 'perawatan:' + (String(d.tipe_lain || '').trim() || 'Perawatan');
+      const [tipe, tindakan] = d.tipe.split(':');
+      Object.assign(d, { tipe, target: 'e:' + id, catatan: [tindakan, d.catatan].filter(Boolean).join(': ') });
+      aksi = 'kejadian';
+    }
     if (k === 'tetas') d.lot = Object.keys(d).filter(n => n.startsWith('lot_') && d[n]).map(n => ({ id: n.slice(4), jumlah: d[n] }));
     try {
       await kirim(aksi, d);
@@ -883,6 +935,16 @@ $('page').onchange = e => {
   if (hariRentang() > 1830) dari = new Date(Date.parse(sampai) - 1829 * 864e5).toISOString().slice(0, 10);
   render();
 };
+
+$('form').addEventListener('input', e => {
+  if (!('angka' in e.target.dataset)) return;
+  const v = e.target.value.replace(/\D/g, '');
+  e.target.value = v ? f(v) : '';
+});
+$('form').addEventListener('change', e => {
+  const x = $('form').querySelector(`[data-lain="${e.target.name}"]`);
+  if (x) x.hidden = !['__lain', '__baru'].includes(e.target.value);
+});
 
 // Login di HP bisa butuh tombol lagi setelah sesi 1 jam habis
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
